@@ -1,8 +1,8 @@
-// 「每日」模块的页面入口：按 slug 分发到各个视图，顶部是模块内的标签页
-//   /m/daily                  日历（本月）
+// 「Daily」模块的页面入口：按 slug 分发到各个视图，顶部是模块内的标签页
+//   /m/daily                  日历（本月）+ 任务池
 //   /m/daily/month/<YYYY-MM>  日历（指定月份）
-//   /m/daily/day/<YYYY-MM-DD> 某一天：任务方块 + 时刻表 + 随手记 + 复盘
-//   /m/daily/inbox            任务池
+//   /m/daily/day/<YYYY-MM-DD> 某一天：任务方块 + 时刻表
+//   /m/daily/inbox            （旧地址）任务池已合并进日历页右侧
 //   /m/daily/memos            随手记时间线
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -11,12 +11,10 @@ import type { ModuleContext } from "@/core/module-types";
 import { formatDateLabel, isDateString, isMonthString, monthOf, today } from "./date";
 import { CalendarView } from "./views/calendar";
 import { DayView } from "./views/day";
-import { InboxView } from "./views/inbox";
 import { MemosView } from "./views/memos";
 
 const TABS = [
   { key: "calendar", label: "日历", href: "/m/daily" },
-  { key: "inbox", label: "任务池", href: "/m/daily/inbox" },
   { key: "memos", label: "随手记", href: "/m/daily/memos" },
 ];
 
@@ -38,10 +36,8 @@ export function Page({ slug, user }: ModuleContext) {
       break;
     case "review": // 旧地址：总结已合并进每天的页面
       redirect(`/m/daily/day/${isDateString(slug[1]) ? slug[1] : t}`);
-    case "inbox":
-      tab = "inbox";
-      content = <InboxView userId={user.id} />;
-      break;
+    case "inbox": // 旧地址：任务池已合并进日历页
+      redirect("/m/daily");
     case "memos":
       tab = "memos";
       content = <MemosView userId={user.id} />;
@@ -52,7 +48,7 @@ export function Page({ slug, user }: ModuleContext) {
 
   return (
     <>
-      <PageHeader title="每日" description={formatDateLabel(t)} />
+      <PageHeader title="Daily" description={formatDateLabel(t)} />
       <nav className="mb-6 inline-flex gap-1 rounded-xl bg-surface-2 p-1">
         {TABS.map((x) => (
           <Link

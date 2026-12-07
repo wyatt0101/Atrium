@@ -1,4 +1,4 @@
-// 「每日」模块的数据表。修改后运行 npm run db:push。
+// 「Daily」模块的数据表。修改后运行 npm run db:push。
 import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { users } from "../../core/db/schema"; // drizzle-kit 不认识 @/ 别名，用相对路径
 

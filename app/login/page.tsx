@@ -33,7 +33,7 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center px-4">
       <Card className="w-full max-w-sm">
         <h1 className="mb-1 text-xl font-semibold">登录</h1>
-        <p className="mb-6 text-sm text-muted">欢迎回到你的个人平台</p>
+        <p className="mb-6 text-sm text-muted">欢迎回到 Atrium</p>
         <form onSubmit={onSubmit} className="space-y-4">
           <label className="block space-y-1.5">
             <span className="text-sm">用户名</span>

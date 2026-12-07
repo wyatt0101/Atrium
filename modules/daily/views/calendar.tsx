@@ -1,11 +1,14 @@
-// 日历：本月所有日期的方块，点进去就是那一天
+// 日历 + 任务池：本月所有日期的方块（点进去就是那一天），右侧是任务池
+import { ViewTransition } from "react";
 import { MonthCalendar } from "../client/calendar";
-import { getMonthSummary } from "../data";
+import { getMonthSummary, listInbox } from "../data";
 
 export function CalendarView({ userId, month, today }: { userId: number; month: string; today: string }) {
+  const pool = listInbox(userId).map((t) => ({ id: t.id, title: t.title, status: t.status, scheduledStart: t.scheduledStart }));
   return (
-    <div className="mx-auto max-w-5xl">
-      <MonthCalendar key={month} today={today} initialMonth={month} initialStats={getMonthSummary(userId, month)} />
-    </div>
+    // 从某一天返回时日历淡入；点进某一天时日历淡出
+    <ViewTransition enter={{ "nav-back": "fade-in", default: "none" }} exit={{ "nav-forward": "fade-out", default: "none" }} default="none">
+      <MonthCalendar key={month} today={today} initialMonth={month} initialStats={getMonthSummary(userId, month)} initialPool={pool} />
+    </ViewTransition>
   );
 }

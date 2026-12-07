@@ -1,6 +1,6 @@
 // 数据访问层：页面（服务端组件）和接口（api.ts）共用这些函数。
 // 规则：每个函数第一个参数都是 userId，所有查询都带上 user_id 条件。
-import { and, asc, desc, eq, gt, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { addDays, dayRange, monthGrid, POMODORO_MINUTES, toDateString, today } from "./date";
 import { dailyMemos, dailyReviews, dailyTasks, dailyTimeEntries, type Memo, type Task } from "./schema";
@@ -24,31 +24,16 @@ export function listInbox(userId: number) {
  * 如果是今天，还会带上以前没做完、还没处理的任务（顺延过来的）。
  */
 export function listDayTasks(userId: number, date: string) {
-  const [start, end] = dayRange(date);
+  // 已完成的任务归到它计划的那天（从任务池直接完成的会记到完成当天）
   const planned =
     date === today()
-      ? and(eq(dailyTasks.status, "todo"), lte(dailyTasks.plannedDate, date))
-      : and(eq(dailyTasks.status, "todo"), eq(dailyTasks.plannedDate, date));
-  const doneThatDay = and(
-    eq(dailyTasks.status, "done"),
-    gte(dailyTasks.doneAt, new Date(start)),
-    lt(dailyTasks.doneAt, new Date(end)),
-  );
+      ? or(eq(dailyTasks.plannedDate, date), and(eq(dailyTasks.status, "todo"), lt(dailyTasks.plannedDate, date)))
+      : eq(dailyTasks.plannedDate, date);
   return db
     .select()
     .from(dailyTasks)
-    .where(and(eq(dailyTasks.userId, userId), or(planned, doneThatDay)))
+    .where(and(eq(dailyTasks.userId, userId), planned))
     .orderBy(asc(dailyTasks.status), asc(dailyTasks.plannedDate), asc(dailyTasks.sortOrder), asc(dailyTasks.id))
-    .all();
-}
-
-/** 已安排到以后某天、还没完成的任务（任务池页展示） */
-export function listUpcoming(userId: number) {
-  return db
-    .select()
-    .from(dailyTasks)
-    .where(and(eq(dailyTasks.userId, userId), eq(dailyTasks.status, "todo"), gt(dailyTasks.plannedDate, today())))
-    .orderBy(asc(dailyTasks.plannedDate), asc(dailyTasks.id))
     .all();
 }
 
@@ -289,9 +274,10 @@ export function getDaySummary(userId: number, date: string) {
 
 // ───────────────────────── 日历（月视图） ─────────────────────────
 
-export type DayStat = { total: number; done: number; focusMs: number; memos: number; reflected: boolean };
+export type CalendarTask = { id: number; title: string; status: "todo" | "done"; scheduledStart: number | null };
+export type DayStat = { focusMs: number; tasks: CalendarTask[] };
 
-/** 日历网格（含前后月份补齐的日期）里每一天的统计 */
+/** 日历网格（含前后月份补齐的日期）里每一天的任务和专注时长 */
 export function getMonthSummary(userId: number, month: string): Record<string, DayStat> {
   const grid = monthGrid(month);
   const first = grid[0];
@@ -299,31 +285,15 @@ export function getMonthSummary(userId: number, month: string): Record<string, D
   const [rangeStart] = dayRange(first);
   const [, rangeEnd] = dayRange(last);
   const stats: Record<string, DayStat> = {};
-  const stat = (d: string) => (stats[d] ??= { total: 0, done: 0, focusMs: 0, memos: 0, reflected: false });
+  const stat = (d: string) => (stats[d] ??= { focusMs: 0, tasks: [] });
 
-  // 任务：未完成的按计划日期算，已完成的按完成那天算
   const tasks = db
-    .select({ status: dailyTasks.status, plannedDate: dailyTasks.plannedDate, doneAt: dailyTasks.doneAt })
+    .select({ id: dailyTasks.id, title: dailyTasks.title, status: dailyTasks.status, scheduledStart: dailyTasks.scheduledStart, plannedDate: dailyTasks.plannedDate })
     .from(dailyTasks)
-    .where(
-      and(
-        eq(dailyTasks.userId, userId),
-        or(
-          and(eq(dailyTasks.status, "todo"), gte(dailyTasks.plannedDate, first), lte(dailyTasks.plannedDate, last)),
-          and(eq(dailyTasks.status, "done"), gte(dailyTasks.doneAt, new Date(rangeStart)), lt(dailyTasks.doneAt, new Date(rangeEnd))),
-        ),
-      ),
-    )
+    .where(and(eq(dailyTasks.userId, userId), gte(dailyTasks.plannedDate, first), lte(dailyTasks.plannedDate, last)))
+    .orderBy(asc(sql`coalesce(${dailyTasks.scheduledStart}, 100000)`), asc(dailyTasks.id))
     .all();
-  for (const t of tasks) {
-    if (t.status === "done" && t.doneAt) {
-      const s = stat(toDateString(t.doneAt));
-      s.total++;
-      s.done++;
-    } else if (t.plannedDate) {
-      stat(t.plannedDate).total++;
-    }
-  }
+  for (const { plannedDate, ...t } of tasks) stat(plannedDate!).tasks.push(t);
 
   // 专注时长：跨天的计时拆到各自那天
   const now = Date.now();
@@ -350,23 +320,6 @@ export function getMonthSummary(userId: number, month: string): Record<string, D
       day = addDays(day, 1);
     }
   }
-
-  const memos = db
-    .select({ date: dailyMemos.date, n: sql<number>`count(*)` })
-    .from(dailyMemos)
-    .where(and(eq(dailyMemos.userId, userId), gte(dailyMemos.date, first), lte(dailyMemos.date, last)))
-    .groupBy(dailyMemos.date)
-    .all();
-  for (const m of memos) stat(m.date).memos = m.n;
-
-  const reviews = db
-    .select({ date: dailyReviews.date })
-    .from(dailyReviews)
-    .where(
-      and(eq(dailyReviews.userId, userId), gte(dailyReviews.date, first), lte(dailyReviews.date, last), sql`trim(${dailyReviews.reflection}) <> ''`),
-    )
-    .all();
-  for (const r of reviews) stat(r.date).reflected = true;
 
   return stats;
 }

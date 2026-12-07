@@ -10,24 +10,35 @@ import {
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragMoveEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { ArrowRight, Check, Clock, GripVertical, Inbox, Play, Timer, Trash2 } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, CircleCheck, Clock, GripVertical, Inbox, ListTodo, Play, Timer, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/core/ui";
 import { addDays, DAY_MINUTES, formatDateLabel, formatDuration, formatMinutes, today } from "../date";
 import type { Task } from "../schema";
 import { callApi } from "./api";
+import { goBackToCalendar } from "./back-to-calendar";
 import { AddTaskForm } from "./tasks";
 import { PX_PER_MIN, snap, Timeline, TIMELINE_ID } from "./timeline";
 
 export type DayTask = Task & { spentMs: number };
 
 const LIST_ID = "task-list";
+type Tone = "todo" | "scheduled" | "done";
+const groupId = (tone: Tone) => `group-${tone}`;
+
+/** 指针下同时有分组面板和外层任务区时，优先分组面板 */
+const collision: CollisionDetection = (args) => {
+  const hits = pointerWithin(args);
+  const group = hits.find((h) => String(h.id).startsWith("group-"));
+  return group ? [group] : hits;
+};
 
 type DragState = { taskId: number; from: "list" | "timeline"; grabOffset: number } | null;
 
@@ -35,15 +46,13 @@ export function DayBoard({
   date,
   tasks: serverTasks,
   activeTaskId,
-  children,
 }: {
   date: string;
   tasks: DayTask[];
   activeTaskId: number | null;
-  /** 左栏下方的其他内容（随手记、复盘） */
-  children?: ReactNode;
 }) {
   const router = useRouter();
+  const dndId = useId(); // 固定 id，避免 hydration 报错
   const isToday = date === today();
 
   // 本地副本：拖动后立刻更新界面，再同步到服务端（服务端数据回来时以服务端为准）
@@ -74,9 +83,13 @@ export function DayBoard({
     }
   }
 
+  // 完成顺延过来的任务时，把它归到这一天
+  const markDone = (t: Task) =>
+    update(t.id, { status: "done", ...(t.plannedDate !== null && t.plannedDate < date ? { plannedDate: date } : {}) });
+
   const act = (fn: () => Promise<unknown>) => fn().then(() => router.refresh(), () => router.refresh());
   const actions: TileActions = {
-    toggle: (t) => update(t.id, { status: t.status === "done" ? "todo" : "done" }),
+    toggle: (t) => (t.status === "done" ? update(t.id, { status: "todo" }) : markDone(t)),
     start: (t, mode) => {
       if (mode === "pomodoro" && "Notification" in window && Notification.permission === "default") void Notification.requestPermission();
       act(() => callApi("/timer/start", "POST", { taskId: t.id, mode }));
@@ -136,17 +149,47 @@ export function DayBoard({
     window.removeEventListener("touchmove", trackPointer);
   }
 
+  /** 拖着的任务能不能放进某个分组，以及松手后会发生什么 */
+  function dropRule(tone: Tone, t: Task | undefined): string | null {
+    if (!t) return null;
+    const isDone = t.status === "done";
+    const onThisTimeline = t.plannedDate === date && t.scheduledStart !== null;
+    if (tone === "done") return isDone ? null : "松开：标记完成";
+    if (tone === "todo") return isDone ? "松开：恢复为未完成" : onThisTimeline ? "松开：移出时刻表" : null;
+    return isDone && onThisTimeline ? "松开：恢复为未完成" : null; // 已安排
+  }
+
   function onDragEnd(e: DragEndEvent) {
-    if (drag) {
-      if (e.over?.id === TIMELINE_ID) {
+    const task = drag ? tasks.find((t) => t.id === drag.taskId) : undefined;
+    const over = e.over?.id;
+    if (drag && task) {
+      if (over === TIMELINE_ID) {
         const slot = slotFor(drag.taskId);
         if (slot) update(drag.taskId, { plannedDate: date, scheduledStart: slot.start });
-      } else if (e.over?.id === LIST_ID && drag.from === "timeline") {
+      } else if (over === groupId("done") && dropRule("done", task)) {
+        markDone(task);
+      } else if (over === groupId("todo") && dropRule("todo", task)) {
+        update(task.id, { scheduledStart: null, ...(task.status === "done" ? { status: "todo" as const } : {}) });
+      } else if (over === groupId("scheduled") && dropRule("scheduled", task)) {
+        update(task.id, { status: "todo" });
+      } else if (over === LIST_ID && drag.from === "timeline") {
         update(drag.taskId, { scheduledStart: null });
       }
     }
     endDrag();
   }
+
+  // Esc：回到这一天所在月份的日历（正在输入或拖动时不触发）
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Escape" || drag || e.defaultPrevented) return;
+      const t = e.target as HTMLElement;
+      if (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)) return;
+      goBackToCalendar(router, date);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drag, date, router]);
 
   // ── 分组 ──
   const onTimeline = tasks.filter((t) => t.plannedDate === date && t.scheduledStart !== null);
@@ -160,7 +203,7 @@ export function DayBoard({
   const focusMs = tasks.reduce((a, t) => a + t.spentMs, 0);
 
   return (
-    <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={endDrag}>
+    <DndContext id={dndId} sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={endDrag}>
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
           <div className="grid grid-cols-3 gap-3">
@@ -169,14 +212,16 @@ export function DayBoard({
             <Stat label="专注" value={formatDuration(focusMs)} />
           </div>
 
-          <TaskZone isDraggingBlock={drag?.from === "timeline"}>
-            <AddTaskForm plannedDate={date} placeholder={isToday ? "今天要做什么？回车添加" : `给 ${formatDateLabel(date)} 加个任务`} />
-            <Group title="待安排" hint={unscheduled.length ? "拖到右边的时刻表" : undefined} tasks={unscheduled} empty="没有待安排的任务" {...{ date, activeTaskId, drag, actions }} />
-            {scheduled.length > 0 && <Group title="已安排" tasks={scheduled} {...{ date, activeTaskId, drag, actions }} />}
-            {done.length > 0 && <Group title="已完成" tasks={done} {...{ date, activeTaskId, drag, actions }} />}
-          </TaskZone>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <AddTaskForm plannedDate={date} hotkey="n" placeholder={isToday ? "今天要做什么？回车添加，可以连续输入" : `给 ${formatDateLabel(date)} 加个任务`} />
+            <span className="hidden text-xs text-muted sm:block">按住任务方块，拖到右边的时刻表 →</span>
+          </div>
 
-          {children}
+          <TaskZone>
+            <Group tone="todo" title="待安排" tasks={unscheduled} empty="没有待安排的任务，点上面的「添加任务」" dropHint={dropRule("todo", dragging)} {...{ date, activeTaskId, drag, actions }} />
+            <Group tone="scheduled" title="已安排" tasks={scheduled} empty="把任务拖进时刻表，它就会出现在这里" dropHint={dropRule("scheduled", dragging)} {...{ date, activeTaskId, drag, actions }} />
+            <Group tone="done" title="已完成" tasks={done} empty="把任务拖到这里，或点任务左上角的圆圈" collapsible dropHint={dropRule("done", dragging)} {...{ date, activeTaskId, drag, actions }} />
+          </TaskZone>
         </div>
 
         <div className="lg:sticky lg:top-6 lg:self-start">
@@ -227,30 +272,12 @@ function Stat({ label, value, progress }: { label: string; value: string; progre
   );
 }
 
-/** 左侧任务区：也是一个放置区，把时刻表里的块拖回来就取消安排 */
-function TaskZone({ isDraggingBlock, children }: { isDraggingBlock: boolean; children: ReactNode }) {
-  const { setNodeRef, isOver } = useDroppable({ id: LIST_ID });
+/** 左侧任务区：兜底的放置区（时刻表的块拖到分组之间的空隙也算移出时刻表）；具体放到哪个分组由分组面板处理 */
+function TaskZone({ children }: { children: ReactNode }) {
+  const { setNodeRef } = useDroppable({ id: LIST_ID });
   return (
-    <div
-      ref={setNodeRef}
-      className={cn(
-        "relative space-y-5 rounded-2xl border bg-surface p-5 shadow-card transition",
-        isDraggingBlock && isOver ? "border-primary/60 ring-4 ring-primary/10" : "border-border/70",
-      )}
-    >
+    <div ref={setNodeRef} className="space-y-4">
       {children}
-      <AnimatePresence>
-        {isDraggingBlock && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-2xl bg-surface/80 text-sm font-medium text-primary backdrop-blur-[2px]"
-          >
-            拖到这里，移出时刻表
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }
@@ -264,59 +291,136 @@ type TileActions = {
   remove: (t: DayTask) => void;
 };
 
+const TONES = {
+  todo: {
+    icon: ListTodo,
+    panel: "border-accent/30 bg-[color-mix(in_oklab,var(--accent)_5%,var(--surface))]",
+    iconBox: "bg-accent/15 text-amber-600 dark:text-amber-300",
+    count: "bg-accent/15 text-amber-700 dark:text-amber-300",
+    target: "border-dashed border-accent ring-2 ring-accent/20",
+    over: "border-solid border-accent ring-4 ring-accent/35",
+  },
+  scheduled: {
+    icon: Clock,
+    panel: "border-primary/25 bg-[color-mix(in_oklab,var(--primary)_5%,var(--surface))]",
+    iconBox: "bg-primary/15 text-primary",
+    count: "bg-primary/15 text-primary",
+    target: "border-dashed border-primary ring-2 ring-primary/20",
+    over: "border-solid border-primary ring-4 ring-primary/35",
+  },
+  done: {
+    icon: CircleCheck,
+    panel: "border-success/30 bg-[color-mix(in_oklab,var(--success)_5%,var(--surface))]",
+    iconBox: "bg-success/15 text-emerald-600 dark:text-emerald-300",
+    count: "bg-success/15 text-emerald-700 dark:text-emerald-300",
+    target: "border-dashed border-success ring-2 ring-success/20",
+    over: "border-solid border-success ring-4 ring-success/35",
+  },
+};
+
 function Group({
+  tone,
   title,
-  hint,
   tasks,
   empty,
+  collapsible,
+  dropHint,
   date,
   activeTaskId,
   drag,
   actions,
 }: {
+  tone: Tone;
+  /** 正在拖的任务能放进这个分组时，松手后会发生什么；null 表示不能放 */
+  dropHint: string | null;
   title: string;
-  hint?: string;
   tasks: DayTask[];
-  empty?: string;
+  empty: string;
+  collapsible?: boolean;
   date: string;
   activeTaskId: number | null;
   drag: DragState;
   actions: TileActions;
 }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const { setNodeRef, isOver } = useDroppable({ id: groupId(tone), disabled: !dropHint });
+  const t = TONES[tone];
+  const Icon = t.icon;
+  const open = !(collapsible && collapsed);
+
   return (
-    <section>
-      <div className="mb-2.5 flex items-baseline gap-2">
-        <h3 className="text-sm font-medium">{title}</h3>
-        <span className="text-xs text-muted tabular-nums">{tasks.length}</span>
-        {hint && <span className="ml-auto text-xs text-muted">{hint}</span>}
-      </div>
-      {tasks.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border py-6 text-center text-sm text-muted">{empty}</p>
-      ) : (
-        <motion.ul layout className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-          <AnimatePresence initial={false} mode="popLayout">
-            {tasks.map((t) => (
-              <motion.li
-                key={t.id}
-                layout
-                initial={{ opacity: 0, scale: 0.85 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.85 }}
-                transition={{ type: "spring", stiffness: 500, damping: 36 }}
-              >
-                <DraggableTile task={t} date={date} active={t.id === activeTaskId} hidden={drag?.from === "list" && drag.taskId === t.id} actions={actions} />
-              </motion.li>
-            ))}
-          </AnimatePresence>
-        </motion.ul>
-      )}
-    </section>
+    <motion.section
+      ref={setNodeRef}
+      layout="position"
+      animate={{ scale: isOver ? 1.01 : 1 }}
+      transition={{ type: "spring", stiffness: 500, damping: 36 }}
+      className={cn("rounded-2xl border p-4 shadow-card transition-[border-color,box-shadow]", t.panel, dropHint && (isOver ? t.over : t.target))}
+    >
+      <button
+        type="button"
+        disabled={!collapsible}
+        onClick={() => setCollapsed((c) => !c)}
+        className="flex w-full items-center gap-2.5 text-left disabled:cursor-default"
+      >
+        <span className={cn("flex size-7 items-center justify-center rounded-lg", t.iconBox)}>
+          <Icon className="size-4" />
+        </span>
+        <h3 className="text-sm font-semibold">{title}</h3>
+        <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium tabular-nums", t.count)}>{tasks.length}</span>
+        <AnimatePresence>
+          {dropHint && (
+            <motion.span
+              initial={{ opacity: 0, x: -6 }}
+              animate={{ opacity: isOver ? 1 : 0.6, x: 0 }}
+              exit={{ opacity: 0 }}
+              className={cn("rounded-full px-2 py-0.5 text-xs font-medium", t.count)}
+            >
+              {isOver ? dropHint : "可放到这里"}
+            </motion.span>
+          )}
+        </AnimatePresence>
+        {collapsible && <ChevronDown className={cn("ml-auto size-4 text-muted transition", !open && "-rotate-90")} />}
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 400, damping: 38 }}
+            className="overflow-hidden"
+          >
+            <div className="pt-3.5">
+              {tasks.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-border py-5 text-center text-xs text-muted">{empty}</p>
+              ) : (
+                <motion.ul layout className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                  <AnimatePresence initial={false} mode="popLayout">
+                    {tasks.map((x) => (
+                      <motion.li
+                        key={x.id}
+                        layout
+                        initial={{ opacity: 0, scale: 0.85 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.85 }}
+                        transition={{ type: "spring", stiffness: 500, damping: 36 }}
+                      >
+                        <DraggableTile task={x} date={date} active={x.id === activeTaskId} hidden={drag?.from === "list" && drag.taskId === x.id} actions={actions} />
+                      </motion.li>
+                    ))}
+                  </AnimatePresence>
+                </motion.ul>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.section>
   );
 }
 
 function DraggableTile({ task, date, active, hidden, actions }: { task: DayTask; date: string; active: boolean; hidden: boolean; actions: TileActions }) {
-  const done = task.status === "done";
-  const { setNodeRef, listeners, attributes } = useDraggable({ id: `task-${task.id}`, data: { taskId: task.id, from: "list" }, disabled: done });
+  const { setNodeRef, listeners, attributes } = useDraggable({ id: `task-${task.id}`, data: { taskId: task.id, from: "list" } });
   return (
     <div ref={setNodeRef} {...listeners} {...attributes} className={cn("h-full outline-none", hidden && "opacity-30")}>
       <TileView task={task} date={date} active={active} actions={actions} />
@@ -334,7 +438,7 @@ function TileView({ task, date, active, actions, overlay }: { task: DayTask; dat
     <div
       className={cn(
         "group relative flex aspect-[4/3] min-h-28 flex-col rounded-2xl border p-3 transition select-none",
-        done ? "border-border/60 bg-surface-2/60" : "cursor-grab border-border bg-surface hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-pop active:cursor-grabbing",
+        done ? "cursor-grab border-border/60 bg-surface-2/60 active:cursor-grabbing" : "cursor-grab border-border bg-surface hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-pop active:cursor-grabbing",
         active && "border-primary bg-primary/5 ring-2 ring-primary/30",
         overlay && "rotate-0 border-primary/50 shadow-pop",
       )}

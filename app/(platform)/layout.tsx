@@ -19,7 +19,7 @@ export default function PlatformLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <aside className="flex shrink-0 flex-col border-b border-border bg-surface md:sticky md:top-0 md:h-screen md:w-60 md:border-r md:border-b-0">
-        <div className="px-5 py-4 text-lg font-semibold">My Platform</div>
+        <div className="px-5 py-4 text-lg font-semibold">Atrium</div>
         <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:overflow-y-auto">
           <NavLink href="/">
             <House className="size-4" />

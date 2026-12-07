@@ -1,6 +1,6 @@
 @AGENTS.md
 
-# My Platform
+# Atrium
 
 用户的个人工具平台。平台本身只提供外壳（登录、导航、统一样式、数据库），每个功能做成可插拔的模块，计划中的模块有记账、每日总结等。
 
@@ -41,6 +41,10 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
 - better-sqlite3 是同步执行的。在调用 `cookies()` 或 `connection()` 这类请求期 API 之前查询的数据，会在预渲染时就被固定下来。模块页面是在 `requireUser()` 之后才渲染的，所以没有这个问题
 - `PageProps<"/...">`、`LayoutProps`、`RouteContext<"/...">` 都是全局类型，由 `next typegen` 生成
 - 写 Next 相关代码之前，先查 `node_modules/next/dist/docs/` 里的文档
+- dnd-kit 测量放置区位置时会忽略 CSS transform。所以作为放置区的浮动元素（例如任务池浮框）不能用 transform（motion 的 `x`/`y`、`drag`）来移动，要改 `right`/`bottom` 定位，否则拖不进去
+- 同名 `<ViewTransition name>` 不能同时挂载。日历翻月时新旧两个网格会同时存在（AnimatePresence 退场动画期间），且有重叠日期，所以 `DayCell` 只给本月日期（`inMonth`）起名 `day-<date>`，前后月补位的格子不起名（点它们进入没有变形动画，可接受）。不要用 `useIsPresent()` 按退场状态切换名字或 key：试过，会导致从某天返回日历时抖动
+- 从某天返回日历时，动画结束后日历整体往下“抖”几帧：只在 Safari 出现，Chrome 正常，是 Safari 的 View Transition 实现问题（吸顶标题栏 + 恢复滚动），不是页面逻辑。尚未处理，可考虑只在 Safari 关掉返回动画。日历列表项（`TaskRow`、`PoolItem`）的 `layoutDependency={index}` 是排查时加的，无害，保留
+- 每个 `<DndContext>` 都要传固定的 `id={useId()}`，否则 dnd-kit 用全局计数生成的 `aria-describedby` 在服务端和浏览器不一致，会报 hydration 错误
 
 ## 测试注意
 - 用户经常自己开着 `npm run dev`（端口 3000）。测试前先运行 `ps aux | grep "next dev"` 检查。如果已经在运行，就直接复用它，不要另起一个
@@ -48,10 +52,17 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
 - 测试用临时账号：`NEW_PASSWORD=... npm run create-user -- e2e_tester`。测完删掉这个用户，它的模块数据会级联删除
 
 ## 已有模块
-- **daily（每日）**：融合了 Super Productivity 和 Memos
-  - 入口是月历（`/m/daily`、`/m/daily/month/<YYYY-MM>`）：日期方块显示完成进度、专注时长热度、随手记/复盘标记，月份切换有滑动动画，支持 ← → 键和左右拖动
-  - 某一天（`/m/daily/day/<YYYY-MM-DD>`）：左 2/3 是任务方块（待安排 / 已安排 / 已完成）+ 随手记 + 一句话复盘；右 1/3 是时刻表（1 分钟 = 1px，15 分钟吸附）。任务方块拖进时刻表即排程，块可拖动换时间、拖底边改时长、拖回左侧取消排程
-  - 另有任务池、随手记时间线 + 搜索两个标签页；旧的 `/m/daily/review/<date>` 重定向到当天页面
+- **daily（Daily）**：融合了 Super Productivity 和 Memos
+  - 入口是月历（`/m/daily`、`/m/daily/month/<YYYY-MM>`）：日期方块里列出当天任务，能放几行由 ResizeObserver 按方块实际高度计算（每行 20px），超出时最后一行是“剩下 N 项…”；可勾选完成、悬停点 “+” 添加；任务可在日期之间拖动，拖着停在 ◀ ▶ 上会自动翻月。背景深浅表示专注时长。月份切换用按钮或 ← → 键（没有滑动手势，避免和拖任务冲突）
+  - 日历的月份标题、汇总和星期行吸顶。点进某天时把滚动位置存进 sessionStorage（`daily.calendar.scrollY`），返回日历时用 useLayoutEffect 恢复后删除（不要改回持续监听 scroll：Next 跳页时的滚动会把它覆盖成 0）。当天页面按 Esc（不在输入框、不在拖动时）或点「日历」返回，用 `scroll: false`。返回地址由 `client/back-to-calendar.tsx` 决定：优先回到进来时的原地址（sessionStorage `daily.calendar.origin`，地址一致 Next 才能复用保留的页面，否则会先显示加载中再出内容，表现为“抖一下”），并在进入当天页面时预加载
+  - 当天页面的三个分组面板都是放置区：拖到「已完成」= 标记完成；拖到「待安排」= 移出时刻表（已完成的会恢复未完成）；已完成且在时刻表上的任务拖到「已安排」= 恢复未完成。规则见 `dropRule`；已完成的方块也能拖
+  - 页面过渡用 React `<ViewTransition>`（Next 16 自带，样式在 `app/globals.css`）：日历方块与当天日期栏同名 `day-<date>` 做变形；导航带 `transitionTypes`（`nav-forward` / `nav-back` / `day-prev` / `day-next`）。根节点默认动画已关闭，避免 `router.refresh()` 时闪烁。变形只动卡片外框（快照 `object-fit: none` 不拉伸文字），过渡里不要用 `filter: blur`（大快照会掉帧）
+  - 日历里任务按状态着色：待安排 = 琥珀色空心圈，已安排 = 紫色空心圈 + 浅紫底（不显示时间，避免挡住文字），已完成 = 绿色实心勾（`statusOf`、`STATUS_DOT`）
+  - 任务池是浮在日历上方的浮框（`FloatingPool`）：拖标题栏移动、可收起成胶囊（P 键切换），位置和收起状态存在 localStorage（`daily.pool.pos`、`daily.pool.collapsed`，只是个人偏好）。可添加任务、拖到某天；日历任务可拖回任务池（碰撞检测优先命中任务池）；从任务池拖出时浮框变半透明且不接收放置
+  - 某一天（`/m/daily/day/<YYYY-MM-DD>`）：左 2/3 是三个分色面板（待安排 / 已安排 / 已完成，已完成可折叠），上方 “+ 添加任务” 按钮展开成输入框（快捷键 N，可连续添加）；右 1/3 是时刻表（1 分钟 = 1px，15 分钟吸附）。任务方块拖进时刻表即排程，块可拖动换时间、拖底边改时长、拖回左侧取消排程。随手记和复盘不在这里显示
+  - 标签页只有「日历」「随手记」；旧的 `/m/daily/review/<date>` 重定向到当天页面，`/m/daily/inbox` 重定向到日历。复盘（`daily_reviews`）目前没有界面入口，数据和接口保留
+  - 任务归属规则：已完成的任务归到它的 `plannedDate` 那天（不是完成当天）；在今天页面完成顺延过来的任务时，会把 `plannedDate` 改成今天
+  - 通用组件 `client/quick-add.tsx`（“+” 展开输入框）；当天页面通过 `AddTaskForm`、日历的任务池面板直接使用它
   - 任务表的 `scheduled_start`（当天分钟数，null = 未排程）和 `duration_min`（默认 30）用于时刻表；改 `plannedDate` 时会自动清空 `scheduledStart`
   - 交互库：`@dnd-kit/core`（拖放，MouseSensor + TouchSensor）、`motion`（动画，从 `motion/react` 导入）
   - 文件分工：`data.ts` 是数据层，页面和接口共用；`api.ts` 是接口分发；`views/` 是服务端视图；`client/` 是交互组件（`calendar.tsx`、`day-board.tsx`、`timeline.tsx` 等）；`date.ts` 是日期工具（客户端也能用）
@@ -59,6 +70,7 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
   - 日期统一用本机时区的 `YYYY-MM-DD` 字符串。番茄钟到点后，服务端在下次读取计时时自动把结束时间记为 开始 + 25 分钟
   - 没做的（以后可以加）：标签、Markdown、项目分组、子任务、AI 总结、周报 / 月报、热力图
 
-## 当前状态（2026-12-07）
-- 外壳已完成，并已提交（`c8417ad`）。用户账号 `wyatt` 已创建
-- daily 模块第二版（日历 + 时刻表拖放 + 新视觉）已完成：typecheck、lint、build 通过，接口端到端测试通过；拖放交互还需用户在浏览器里确认。daily 模块尚未提交
+## 当前状态（2026-12-08）
+- 项目已改名为 Atrium（文件夹 `/Users/wyatt/Desktop/Codes/atrium`，原名 my-platform），daily 模块显示名改为 Daily（id、网址、表名不变）
+- 外壳（`c8417ad`）、daily 第二版（`fd7918b`）以及之后的日历任务列表/拖动、任务池浮框、页面过渡、改名等改动均已提交。用户账号 `wyatt` 已创建
+- 待办：Safari 下返回日历的抖动
