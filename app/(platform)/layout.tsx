@@ -1,0 +1,49 @@
+// 平台外壳：左侧导航（根据 modules.config.ts 自动生成）+ 右侧内容区
+import { House, LogOut, UserRound } from "lucide-react";
+import { Suspense } from "react";
+import { getCurrentUser } from "@/core/auth/current-user";
+import { modules } from "@/modules.config";
+import { NavLink } from "./sidebar-nav";
+
+async function UserBadge() {
+  const user = await getCurrentUser();
+  return (
+    <span className="flex min-w-0 items-center gap-2 text-sm text-muted">
+      <UserRound className="size-4 shrink-0" />
+      <span className="truncate">{user?.username ?? "未登录"}</span>
+    </span>
+  );
+}
+
+export default function PlatformLayout({ children }: LayoutProps<"/">) {
+  return (
+    <div className="flex min-h-screen flex-col md:flex-row">
+      <aside className="flex shrink-0 flex-col border-b border-border bg-surface md:sticky md:top-0 md:h-screen md:w-60 md:border-r md:border-b-0">
+        <div className="px-5 py-4 text-lg font-semibold">My Platform</div>
+        <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:overflow-y-auto">
+          <NavLink href="/">
+            <House className="size-4" />
+            首页
+          </NavLink>
+          {modules.map((m) => (
+            <NavLink key={m.id} href={`/m/${m.id}`}>
+              <m.icon className="size-4" />
+              {m.name}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="hidden items-center justify-between gap-2 border-t border-border px-4 py-3 md:flex">
+          <Suspense fallback={<span className="text-sm text-muted">…</span>}>
+            <UserBadge />
+          </Suspense>
+          <form action="/api/auth/logout" method="post">
+            <button type="submit" title="退出登录" className="rounded-md p-1.5 text-muted hover:bg-border/60 hover:text-foreground">
+              <LogOut className="size-4" />
+            </button>
+          </form>
+        </div>
+      </aside>
+      <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8">{children}</main>
+    </div>
+  );
+}
