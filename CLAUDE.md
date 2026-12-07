@@ -42,8 +42,23 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
 - `PageProps<"/...">`、`LayoutProps`、`RouteContext<"/...">` 都是全局类型，由 `next typegen` 生成
 - 写 Next 相关代码之前，先查 `node_modules/next/dist/docs/` 里的文档
 
+## 测试注意
+- 用户经常自己开着 `npm run dev`（端口 3000）。测试前先运行 `ps aux | grep "next dev"` 检查。如果已经在运行，就直接复用它，不要另起一个
+- **用户的 dev server 在运行时，不要用 `node -e`、tsx 脚本或其他独立进程打开或写入 `data/app.db`**。这样会让服务器那边的 WAL 文件被删掉，服务器的视图和磁盘上的数据就不一致了（2026-12-07 发生过）。需要直接操作数据库时，先请用户停掉服务器
+- 测试用临时账号：`NEW_PASSWORD=... npm run create-user -- e2e_tester`。测完删掉这个用户，它的模块数据会级联删除
+
+## 已有模块
+- **daily（每日）**：融合了 Super Productivity 和 Memos
+  - 入口是月历（`/m/daily`、`/m/daily/month/<YYYY-MM>`）：日期方块显示完成进度、专注时长热度、随手记/复盘标记，月份切换有滑动动画，支持 ← → 键和左右拖动
+  - 某一天（`/m/daily/day/<YYYY-MM-DD>`）：左 2/3 是任务方块（待安排 / 已安排 / 已完成）+ 随手记 + 一句话复盘；右 1/3 是时刻表（1 分钟 = 1px，15 分钟吸附）。任务方块拖进时刻表即排程，块可拖动换时间、拖底边改时长、拖回左侧取消排程
+  - 另有任务池、随手记时间线 + 搜索两个标签页；旧的 `/m/daily/review/<date>` 重定向到当天页面
+  - 任务表的 `scheduled_start`（当天分钟数，null = 未排程）和 `duration_min`（默认 30）用于时刻表；改 `plannedDate` 时会自动清空 `scheduledStart`
+  - 交互库：`@dnd-kit/core`（拖放，MouseSensor + TouchSensor）、`motion`（动画，从 `motion/react` 导入）
+  - 文件分工：`data.ts` 是数据层，页面和接口共用；`api.ts` 是接口分发；`views/` 是服务端视图；`client/` 是交互组件（`calendar.tsx`、`day-board.tsx`、`timeline.tsx` 等）；`date.ts` 是日期工具（客户端也能用）
+  - 平台配色在 `app/globals.css`（含 `surface-2`、`accent`、`success`、`shadow-card`、`shadow-pop` 等 token），公共组件在 `core/ui`
+  - 日期统一用本机时区的 `YYYY-MM-DD` 字符串。番茄钟到点后，服务端在下次读取计时时自动把结束时间记为 开始 + 25 分钟
+  - 没做的（以后可以加）：标签、Markdown、项目分组、子任务、AI 总结、周报 / 月报、热力图
+
 ## 当前状态（2026-12-07）
-- 外壳已完成，并在本地测试通过：登录拦截、登录和退出、模块的新增和删除接口、子页面、build 都正常。还没有启用任何业务模块
-- 改动只放进了 git 暂存区，还没有提交过
-- 用户还需要自己运行 `npm run create-user` 创建账号
-- 下一步：等用户决定先做记账还是每日总结，并说明想要的功能
+- 外壳已完成，并已提交（`c8417ad`）。用户账号 `wyatt` 已创建
+- daily 模块第二版（日历 + 时刻表拖放 + 新视觉）已完成：typecheck、lint、build 通过，接口端到端测试通过；拖放交互还需用户在浏览器里确认。daily 模块尚未提交

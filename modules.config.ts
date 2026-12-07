@@ -3,9 +3,11 @@
 // 停用模块：删掉对应的 import 和列表里的那一行即可
 import type { PlatformModule } from "@/core/module-types";
 // @modules:imports
+import daily from "@/modules/daily";
 
 export const modules: PlatformModule[] = [
   // @modules:list
+  daily,
 ];
 
 const ids = new Set<string>();

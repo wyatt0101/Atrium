@@ -1,39 +1,54 @@
 @import "tailwindcss";
 
-/* 平台统一配色：模块里用 bg-background / text-muted / border-border / bg-primary 等类名 */
+/* 平台统一配色：模块里用 bg-background / bg-surface / text-muted / border-border / bg-primary 等类名 */
 :root {
-  --background: #f7f7f8;
+  --background: #f5f6fa;
   --surface: #ffffff;
-  --foreground: #18181b;
-  --muted: #71717a;
-  --border: #e4e4e7;
-  --primary: #2563eb;
+  --surface-2: #f0f1f6;
+  --foreground: #16171d;
+  --muted: #6e7183;
+  --border: #e5e7ef;
+  --primary: #5b5bd6;
   --primary-foreground: #ffffff;
-  --danger: #dc2626;
+  --accent: #f59e0b;
+  --success: #10b981;
+  --danger: #e5484d;
+  --shadow-card: 0 1px 2px rgb(16 18 35 / 0.04), 0 8px 24px -12px rgb(16 18 35 / 0.1);
+  --shadow-pop: 0 2px 6px rgb(16 18 35 / 0.06), 0 24px 48px -16px rgb(16 18 35 / 0.28);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0b0b0d;
-    --surface: #17171a;
-    --foreground: #ededef;
-    --muted: #a1a1aa;
-    --border: #2a2a2f;
-    --primary: #3b82f6;
+    --background: #0d0e12;
+    --surface: #16171d;
+    --surface-2: #1d1f27;
+    --foreground: #ececf1;
+    --muted: #9a9cab;
+    --border: #2a2c37;
+    --primary: #7c7cf0;
     --primary-foreground: #ffffff;
-    --danger: #f87171;
+    --accent: #fbbf24;
+    --success: #34d399;
+    --danger: #f2555a;
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+    --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.4), 0 24px 48px -16px rgb(0 0 0 / 0.7);
   }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-border: var(--border);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
   --color-danger: var(--danger);
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
   --font-sans: ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
@@ -41,4 +56,10 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+}
+
+/* 细滚动条 */
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }

@@ -7,7 +7,7 @@ export function cn(...classes: Array<string | false | null | undefined>) {
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={cn("rounded-xl border border-border bg-surface p-5 shadow-sm", className)}>
+    <div className={cn("rounded-2xl border border-border/70 bg-surface p-5 shadow-card", className)}>
       {children}
     </div>
   );
@@ -17,7 +17,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
   return (
     <div className="mb-6 flex items-start justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-semibold">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted">{description}</p>}
       </div>
       {actions}
@@ -25,18 +25,20 @@ export function PageHeader({ title, description, actions }: { title: string; des
   );
 }
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" };
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "soft" | "danger" };
 
 export function Button({ variant = "primary", className, ...props }: ButtonProps) {
   const styles = {
-    primary: "bg-primary text-primary-foreground hover:opacity-90",
-    ghost: "text-foreground hover:bg-border/60",
-    danger: "bg-danger text-white hover:opacity-90",
+    primary: "bg-primary text-primary-foreground shadow-sm shadow-primary/30 hover:brightness-110",
+    ghost: "text-foreground hover:bg-surface-2",
+    soft: "bg-primary/10 text-primary hover:bg-primary/15",
+    danger: "bg-danger text-white hover:brightness-110",
   }[variant];
   return (
     <button
+      type="button"
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50",
         styles,
         className,
       )}
@@ -49,7 +51,7 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
   return (
     <input
       className={cn(
-        "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20",
+        "h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-4 focus:ring-primary/15",
         className,
       )}
       {...props}
