@@ -32,8 +32,8 @@ export function Page({ slug, user }: ModuleContext) {
       break;
     case "day":
       if (!isDateString(slug[1])) notFound();
-      content = <DayView userId={user.id} date={slug[1]} />;
-      break;
+      // 某一天：不显示模块标题和标签页，日期栏直接放在页面最上方
+      return <DayView userId={user.id} date={slug[1]} />;
     case "review": // 旧地址：总结已合并进每天的页面
       redirect(`/m/daily/day/${isDateString(slug[1]) ? slug[1] : t}`);
     case "inbox": // 旧地址：任务池已合并进日历页

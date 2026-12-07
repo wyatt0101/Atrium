@@ -43,7 +43,7 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
 - 写 Next 相关代码之前，先查 `node_modules/next/dist/docs/` 里的文档
 - dnd-kit 测量放置区位置时会忽略 CSS transform。所以作为放置区的浮动元素（例如任务池浮框）不能用 transform（motion 的 `x`/`y`、`drag`）来移动，要改 `right`/`bottom` 定位，否则拖不进去
 - 同名 `<ViewTransition name>` 不能同时挂载。日历翻月时新旧两个网格会同时存在（AnimatePresence 退场动画期间），且有重叠日期，所以 `DayCell` 只给本月日期（`inMonth`）起名 `day-<date>`，前后月补位的格子不起名（点它们进入没有变形动画，可接受）。不要用 `useIsPresent()` 按退场状态切换名字或 key：试过，会导致从某天返回日历时抖动
-- 从某天返回日历时，动画结束后日历整体往下“抖”几帧：只在 Safari 出现，Chrome 正常，是 Safari 的 View Transition 实现问题（吸顶标题栏 + 恢复滚动），不是页面逻辑。尚未处理，可考虑只在 Safari 关掉返回动画。日历列表项（`TaskRow`、`PoolItem`）的 `layoutDependency={index}` 是排查时加的，无害，保留
+- 从某天返回日历时，Safari 下动画结束后日历会往下“抖”几帧（Safari 的 View Transition 问题，Chrome 正常）。用户只用 Chrome，决定不处理。日历列表项的 `layoutDependency={index}` 是排查时加的，无害，保留
 - 每个 `<DndContext>` 都要传固定的 `id={useId()}`，否则 dnd-kit 用全局计数生成的 `aria-describedby` 在服务端和浏览器不一致，会报 hydration 错误
 
 ## 测试注意
@@ -59,7 +59,7 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
   - 页面过渡用 React `<ViewTransition>`（Next 16 自带，样式在 `app/globals.css`）：日历方块与当天日期栏同名 `day-<date>` 做变形；导航带 `transitionTypes`（`nav-forward` / `nav-back` / `day-prev` / `day-next`）。根节点默认动画已关闭，避免 `router.refresh()` 时闪烁。变形只动卡片外框（快照 `object-fit: none` 不拉伸文字），过渡里不要用 `filter: blur`（大快照会掉帧）
   - 日历里任务按状态着色：待安排 = 琥珀色空心圈，已安排 = 紫色空心圈 + 浅紫底（不显示时间，避免挡住文字），已完成 = 绿色实心勾（`statusOf`、`STATUS_DOT`）
   - 任务池是浮在日历上方的浮框（`FloatingPool`）：拖标题栏移动、可收起成胶囊（P 键切换），位置和收起状态存在 localStorage（`daily.pool.pos`、`daily.pool.collapsed`，只是个人偏好）。可添加任务、拖到某天；日历任务可拖回任务池（碰撞检测优先命中任务池）；从任务池拖出时浮框变半透明且不接收放置
-  - 某一天（`/m/daily/day/<YYYY-MM-DD>`）：左 2/3 是三个分色面板（待安排 / 已安排 / 已完成，已完成可折叠），上方 “+ 添加任务” 按钮展开成输入框（快捷键 N，可连续添加）；右 1/3 是时刻表（1 分钟 = 1px，15 分钟吸附）。任务方块拖进时刻表即排程，块可拖动换时间、拖底边改时长、拖回左侧取消排程。随手记和复盘不在这里显示
+  - 某一天（`/m/daily/day/<YYYY-MM-DD>`）：不显示模块标题「Daily」和「日历 / 随手记」标签页，日期栏在页面最上方；左 2/3 是三个分色面板（待安排 / 已安排 / 已完成，已完成可折叠），上方 “+ 添加任务” 按钮展开成输入框（快捷键 N，可连续添加）；右 1/3 是时刻表（1 分钟 = 1px，15 分钟吸附）。任务方块拖进时刻表即排程，块可拖动换时间、拖底边改时长、拖回左侧取消排程。随手记和复盘不在这里显示
   - 标签页只有「日历」「随手记」；旧的 `/m/daily/review/<date>` 重定向到当天页面，`/m/daily/inbox` 重定向到日历。复盘（`daily_reviews`）目前没有界面入口，数据和接口保留
   - 任务归属规则：已完成的任务归到它的 `plannedDate` 那天（不是完成当天）；在今天页面完成顺延过来的任务时，会把 `plannedDate` 改成今天
   - 通用组件 `client/quick-add.tsx`（“+” 展开输入框）；当天页面通过 `AddTaskForm`、日历的任务池面板直接使用它
@@ -73,4 +73,3 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
 ## 当前状态（2026-12-08）
 - 项目已改名为 Atrium（文件夹 `/Users/wyatt/Desktop/Codes/atrium`，原名 my-platform），daily 模块显示名改为 Daily（id、网址、表名不变）
 - 外壳（`c8417ad`）、daily 第二版（`fd7918b`）以及之后的日历任务列表/拖动、任务池浮框、页面过渡、改名等改动均已提交。用户账号 `wyatt` 已创建
-- 待办：Safari 下返回日历的抖动
