@@ -63,12 +63,12 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
   - 任务池是浮在日历上方的浮框（`FloatingPool`）：拖标题栏移动、可收起成胶囊（P 键切换），位置和收起状态存在 localStorage（`daily.pool.pos`、`daily.pool.collapsed`，只是个人偏好）。可添加任务、拖到某天；日历任务可拖回任务池（碰撞检测优先命中任务池）；从任务池拖出时浮框变半透明且不接收放置
   - 某一天（`/m/daily/day/<YYYY-MM-DD>`）：不显示模块标题「Daily」和「日历 / 随手记」标签页，日期栏在页面最上方；左 2/3 是三个分色面板（待安排 / 已安排 / 已完成，已完成可折叠），上方 “+ 添加任务” 按钮展开成输入框（快捷键 N，可连续添加）；右 1/3 是时刻表（1 分钟 = 1px，15 分钟吸附）。任务方块拖进时刻表即排程，块可拖动换时间、拖底边改时长、拖回左侧取消排程。复盘不在这里显示
   - 随手记（`daily_memos`）：`date` + `minute`（当天分钟数，可补记，所以不等于 `createdAt`；老数据 minute 为空，`backfillMemoMinutes` 在读取时按 createdAt 本地时间补上）。读出来的类型是 `MemoEntry`（minute 必有）。排序 = 日期、分钟、id 倒序；翻页用游标 `?before=YYYY-MM-DD_分钟_id`（不能按 id 翻页：补记的条目 id 大但时间早）
-    - 当天页：右下角渐变按钮 `MemoDock`（快捷键 M，任何一天都能写，时间默认当前钟点、可改），放在 `<ViewTransition>` 外面；保存后广播 `daily:memo-saved`，时刻表滚到新标记并闪一下。时刻表上的标记在 `client/memo-marker.tsx`：刻度栏右边缘的小圆点，相距 <14 分钟的合并成带数字的点；悬停预览、点击固定弹出卡（portal 到 body，因为时刻表会裁剪溢出），可编辑 / 删除
+    - 当天页：「添加任务」后面的渐变按钮 `MemoDock`（在 `DayBoard` 里，快捷键 M，任何一天都能写，时间默认当前钟点、可改），点开后输入卡在按钮下方弹出；保存后广播 `daily:memo-saved`，时刻表滚到新标记并闪一下。时刻表上的标记在 `client/memo-marker.tsx`：刻度栏右边缘的小圆点，相距 <14 分钟的合并成带数字的点；悬停预览、点击固定弹出卡（portal 到 body，因为时刻表会裁剪溢出），可编辑 / 删除
     - 弹出卡、标记卡的 Esc 用捕获阶段的 window 监听并 `preventDefault`，当天页的“Esc 返回日历”会检查 `defaultPrevented` 跳过
     - 「随手记」标签页是总览时间线（`client/memos.tsx` 的 `MemoJournal`）：按月吸顶 → 每天一个节点（点击进入那天）→ 每条一个圆点；顶部可直接写（M）、搜索（停顿 300ms 自动查，关键词高亮，最多 100 条）；滚到底自动加载。输入区通用组件 `client/memo-editor.tsx`（⌘/Ctrl+Enter 保存）
   - 标签页只有「日历」「随手记」；旧的 `/m/daily/review/<date>` 重定向到当天页面，`/m/daily/inbox` 重定向到日历。复盘（`daily_reviews`）目前没有界面入口，数据和接口保留
   - 任务归属规则：已完成的任务归到它的 `plannedDate` 那天（不是完成当天）；在今天页面完成顺延过来的任务时，会把 `plannedDate` 改成今天
-  - 通用组件 `client/quick-add.tsx`（“+” 展开输入框）；当天页面通过 `AddTaskForm`、日历的任务池面板直接使用它
+  - 通用组件 `client/quick-add.tsx`（“+” 打开输入框）：默认原地变形（日历任务池面板用）；`popover` 模式下按钮不动、输入卡在下方弹出（当天页面的 `AddTaskForm` 用，和随手记按钮一致，不挤压旁边内容）。打开时 Esc 用捕获阶段 window 监听关闭并 `preventDefault`，不依赖输入框是否有焦点（否则焦点丢失时 Esc 会触发“返回日历”）
   - 任务表的 `scheduled_start`（当天分钟数，null = 未排程）和 `duration_min`（默认 30）用于时刻表；改 `plannedDate` 时会自动清空 `scheduledStart`
   - 交互库：`@dnd-kit/core`（拖放，MouseSensor + TouchSensor）、`motion`（动画，从 `motion/react` 导入）
   - 文件分工：`data.ts` 是数据层，页面和接口共用；`api.ts` 是接口分发；`views/` 是服务端视图；`client/` 是交互组件（`calendar.tsx`、`day-board.tsx`、`timeline.tsx` 等）；`date.ts` 是日期工具（客户端也能用）
@@ -78,7 +78,7 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
 
 ## Git 与 GitHub
 - 仓库：https://github.com/wyatt0101/Atrium ，分支 `main`，远程 `origin` 用 SSH（`git@github.com:wyatt0101/Atrium.git`）。本机没有 HTTPS 凭据，也没有 `gh` 命令，HTTPS 推送会失败
-- 提交、推送都要等用户明确要求。提交信息用中文
+- 提交、推送都要等用户明确要求。提交信息用英文
 - `data/`（数据库）和 `.env*`（除 `.env.example`）在 `.gitignore` 里，不能提交
 
 ## 当前状态（2026-12-08）

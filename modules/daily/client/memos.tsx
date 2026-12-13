@@ -2,7 +2,7 @@
 // 「随手记」总览：所有随手记按记录时间排成一条时间线（按月吸顶分组 → 每天一个节点 → 每条一个圆点）。
 // 顶部可以直接写一条、搜索；每条可编辑 / 删除；点日期跳到那一天；滚到底自动加载更早的记录。
 import { ArrowUpRight, Feather, Pencil, Search, Trash2, X } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
@@ -372,48 +372,50 @@ function Composer() {
     router.refresh();
   }
 
+  // 只有一个容器，平滑改变高度（不在两个元素之间做变形，避免拉伸和下方内容跳动）
   return (
-    <div className="min-w-0 flex-1">
-      <AnimatePresence mode="popLayout" initial={false}>
-        {open ? (
-          <motion.div
-            key="open"
-            layoutId="memo-composer"
-            transition={{ type: "spring", stiffness: 480, damping: 38 }}
-            className="overflow-hidden rounded-2xl border border-primary/40 bg-surface shadow-pop ring-4 ring-primary/10"
-          >
-            <div className={cn("h-1", MEMO_GRADIENT)} />
-            <div className="p-4">
-              <MemoEditor
-                autoFocus
-                content={content}
-                onContentChange={setContent}
-                minute={minute}
-                onMinuteChange={setMinute}
-                dateLabel="今天"
-                onSubmit={save}
-                onCancel={() => setOpen(false)}
-              />
-            </div>
-          </motion.div>
-        ) : (
-          <motion.button
-            key="closed"
-            layoutId="memo-composer"
-            type="button"
-            onClick={show}
-            transition={{ type: "spring", stiffness: 480, damping: 38 }}
-            className="group flex h-12 w-full items-center gap-3 rounded-2xl border border-border/70 bg-surface pr-3 pl-2 text-left text-sm text-muted shadow-card transition hover:border-primary/40"
-          >
-            <span className={cn("flex size-8 items-center justify-center rounded-xl text-white shadow-sm shadow-primary/30 transition group-hover:rotate-[-12deg]", MEMO_GRADIENT)}>
-              <Feather className="size-4" />
-            </span>
-            <span className="flex-1 truncate">{content.trim() ? content : "写下此刻的想法…"}</span>
-            <kbd className="rounded-md bg-surface-2 px-1.5 py-0.5 font-sans text-[10px]">M</kbd>
-          </motion.button>
-        )}
-      </AnimatePresence>
-    </div>
+    <motion.div
+      initial={false}
+      animate={{ height: open ? "auto" : 48 }}
+      transition={{ type: "spring", stiffness: 420, damping: 40 }}
+      className={cn(
+        "min-w-0 flex-1 overflow-hidden rounded-2xl border bg-surface transition-[border-color,box-shadow]",
+        open ? "border-primary/40 shadow-pop ring-4 ring-primary/10" : "border-border/70 shadow-card hover:border-primary/40",
+      )}
+    >
+      {open ? (
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }}>
+          <div className={cn("h-1", MEMO_GRADIENT)} />
+          <div className="p-4">
+            <MemoEditor
+              autoFocus
+              content={content}
+              onContentChange={setContent}
+              minute={minute}
+              onMinuteChange={setMinute}
+              dateLabel="今天"
+              onSubmit={save}
+              onCancel={() => setOpen(false)}
+            />
+          </div>
+        </motion.div>
+      ) : (
+        <motion.button
+          type="button"
+          onClick={show}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.18 }}
+          className="group flex h-12 w-full items-center gap-3 pr-3 pl-2 text-left text-sm text-muted"
+        >
+          <span className={cn("flex size-8 items-center justify-center rounded-xl text-white shadow-sm shadow-primary/30 transition group-hover:rotate-[-12deg]", MEMO_GRADIENT)}>
+            <Feather className="size-4" />
+          </span>
+          <span className="flex-1 truncate">{content.trim() ? content : "写下此刻的想法…"}</span>
+          <kbd className="rounded-md bg-surface-2 px-1.5 py-0.5 font-sans text-[10px]">M</kbd>
+        </motion.button>
+      )}
+    </motion.div>
   );
 }
 

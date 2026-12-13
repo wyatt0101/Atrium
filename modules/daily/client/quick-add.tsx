@@ -1,8 +1,11 @@
 "use client";
-// 点 “+” 展开成输入框：回车添加并继续输入下一条，Esc 或输入框为空时点外面收起
+// 点 “+” 打开输入框：回车添加并继续输入下一条，Esc 关闭。
+// 两种打开方式：
+//   inline（默认）：按钮原地变形成输入框（日历任务池浮框里用，空间固定）
+//   popover：按钮不动，输入卡在按钮下方弹出，不挤压旁边的内容（当天页面用，和「随手记」一致）
 import { CornerDownLeft, Plus, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { cn } from "@/core/ui";
 
 export function QuickAdd({
@@ -10,13 +13,16 @@ export function QuickAdd({
   placeholder = "要做什么？",
   onAdd,
   hotkey,
+  popover = false,
   className,
 }: {
   label?: string;
   placeholder?: string;
   onAdd: (title: string) => Promise<unknown>;
-  /** 页面上按这个键直接展开，例如 "n" */
+  /** 页面上按这个键直接打开，例如 "n" */
   hotkey?: string;
+  /** 输入卡在按钮下方弹出，而不是原地变形 */
+  popover?: boolean;
   className?: string;
 }) {
   const id = useId();
@@ -25,6 +31,7 @@ export function QuickAdd({
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState(0); // 添加成功时闪一下
   const inputRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!hotkey) return;
@@ -39,6 +46,33 @@ export function QuickAdd({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [hotkey]);
+
+  // 打开时：确保光标在输入框里；Esc 一律关闭（不管焦点在哪），并阻止当天页面的“Esc 返回日历”
+  useEffect(() => {
+    if (!open) return;
+    const raf = requestAnimationFrame(() => inputRef.current?.focus());
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      close();
+    }
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+
+  // 弹出模式：点外面关闭
+  useEffect(() => {
+    if (!open || !popover) return;
+    function onDown(e: PointerEvent) {
+      if (rootRef.current?.contains(e.target as Node)) return;
+      close();
+    }
+    window.addEventListener("pointerdown", onDown);
+    return () => window.removeEventListener("pointerdown", onDown);
+  }, [open, popover]);
 
   async function submit() {
     const value = title.trim();
@@ -61,68 +95,102 @@ export function QuickAdd({
     setTitle("");
   }
 
+  const fields = (
+    <>
+      <motion.span key={flash} initial={{ rotate: flash ? -90 : 0, scale: flash ? 1.4 : 1 }} animate={{ rotate: 0, scale: 1 }} className="text-primary">
+        <Plus className="size-4" />
+      </motion.span>
+      <input
+        ref={inputRef}
+        autoFocus
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        onBlur={popover ? undefined : () => !title.trim() && !busy && close()}
+        placeholder={placeholder}
+        className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/70"
+      />
+      <button
+        type="submit"
+        disabled={!title.trim() || busy}
+        className="flex h-8 items-center gap-1 rounded-xl bg-primary px-3 text-xs font-medium text-primary-foreground transition active:scale-95 disabled:opacity-40"
+      >
+        <CornerDownLeft className="size-3.5" />
+        添加
+      </button>
+      <button
+        type="button"
+        aria-label="收起"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={close}
+        className="flex size-8 items-center justify-center rounded-xl text-muted transition hover:bg-surface-2"
+      >
+        <X className="size-4" />
+      </button>
+    </>
+  );
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void submit();
+  };
+
+  const button = (extra: object) => (
+    <motion.button
+      type="button"
+      whileHover={{ scale: 1.03 }}
+      whileTap={{ scale: 0.95 }}
+      transition={{ type: "spring", stiffness: 520, damping: 38 }}
+      className="group flex items-center gap-2 rounded-full bg-primary py-1.5 pr-4 pl-1.5 text-sm font-medium text-primary-foreground shadow-md shadow-primary/30"
+      {...extra}
+    >
+      <span className={cn("flex size-6 items-center justify-center rounded-full bg-white/20 transition group-hover:rotate-90", popover && open && "rotate-45 group-hover:rotate-45")}>
+        <Plus className="size-4" />
+      </span>
+      {label}
+      {hotkey && <kbd className="ml-1 rounded bg-white/20 px-1.5 text-[10px] font-normal uppercase">{hotkey}</kbd>}
+    </motion.button>
+  );
+
+  if (popover) {
+    return (
+      <div ref={rootRef} className={cn("relative", className)}>
+        {button({ onClick: () => (open ? close() : setOpen(true)) })}
+        <AnimatePresence>
+          {open && (
+            <motion.form
+              onSubmit={onSubmit}
+              initial={{ opacity: 0, scale: 0.9, y: -8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: -8 }}
+              transition={{ type: "spring", stiffness: 520, damping: 36 }}
+              style={{ transformOrigin: "top left" }}
+              className="absolute top-full left-0 z-30 mt-2 flex w-[min(28rem,calc(100vw-2rem))] items-center gap-2 rounded-2xl border border-primary/50 bg-surface py-1.5 pr-1.5 pl-3 shadow-pop ring-4 ring-primary/10"
+            >
+              {fields}
+            </motion.form>
+          )}
+        </AnimatePresence>
+      </div>
+    );
+  }
+
   return (
-    <div className={cn("relative", className)}>
+    <div ref={rootRef} className={cn("relative", className)}>
       <AnimatePresence mode="popLayout" initial={false}>
         {open ? (
           <motion.form
             key="form"
             layoutId={id}
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submit();
-            }}
+            onSubmit={onSubmit}
             transition={{ type: "spring", stiffness: 520, damping: 38 }}
             className="flex items-center gap-2 rounded-2xl border border-primary/50 bg-surface py-1.5 pr-1.5 pl-3 shadow-pop ring-4 ring-primary/10"
           >
-            <motion.span key={flash} initial={{ rotate: flash ? -90 : 0, scale: flash ? 1.4 : 1 }} animate={{ rotate: 0, scale: 1 }} className="text-primary">
-              <Plus className="size-4" />
-            </motion.span>
-            <input
-              ref={inputRef}
-              autoFocus
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && close()}
-              onBlur={() => !title.trim() && !busy && close()}
-              placeholder={placeholder}
-              className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/70"
-            />
-            <button
-              type="submit"
-              disabled={!title.trim() || busy}
-              className="flex h-8 items-center gap-1 rounded-xl bg-primary px-3 text-xs font-medium text-primary-foreground transition active:scale-95 disabled:opacity-40"
-            >
-              <CornerDownLeft className="size-3.5" />
-              添加
-            </button>
-            <button
-              type="button"
-              aria-label="收起"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={close}
-              className="flex size-8 items-center justify-center rounded-xl text-muted transition hover:bg-surface-2"
-            >
-              <X className="size-4" />
-            </button>
+            {fields}
           </motion.form>
         ) : (
-          <motion.button
-            key="button"
-            layoutId={id}
-            type="button"
-            onClick={() => setOpen(true)}
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.95 }}
-            transition={{ type: "spring", stiffness: 520, damping: 38 }}
-            className="group flex items-center gap-2 rounded-full bg-primary py-1.5 pr-4 pl-1.5 text-sm font-medium text-primary-foreground shadow-md shadow-primary/30"
-          >
-            <span className="flex size-6 items-center justify-center rounded-full bg-white/20 transition group-hover:rotate-90">
-              <Plus className="size-4" />
-            </span>
-            {label}
-            {hotkey && <kbd className="ml-1 rounded bg-white/20 px-1.5 text-[10px] font-normal uppercase">{hotkey}</kbd>}
-          </motion.button>
+          <motion.div key="button" layoutId={id}>
+            {button({ onClick: () => setOpen(true) })}
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

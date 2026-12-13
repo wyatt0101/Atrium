@@ -25,6 +25,7 @@ import type { MemoEntry } from "../data";
 import type { Task } from "../schema";
 import { callApi } from "./api";
 import { goBackToCalendar } from "./back-to-calendar";
+import { MemoDock } from "./memo-dock";
 import { AddTaskForm } from "./tasks";
 import { PX_PER_MIN, snap, Timeline, TIMELINE_ID } from "./timeline";
 
@@ -216,7 +217,10 @@ export function DayBoard({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <AddTaskForm plannedDate={date} hotkey="n" placeholder={isToday ? "今天要做什么？回车添加，可以连续输入" : `给 ${formatDateLabel(date)} 加个任务`} />
+            <div className="flex flex-wrap items-center gap-2">
+              <AddTaskForm plannedDate={date} hotkey="n" placeholder={isToday ? "今天要做什么？回车添加，可以连续输入" : `给 ${formatDateLabel(date)} 加个任务`} />
+              <MemoDock date={date} isToday={isToday} />
+            </div>
             <span className="hidden text-xs text-muted sm:block">按住任务方块，拖到右边的时刻表 →</span>
           </div>
 
