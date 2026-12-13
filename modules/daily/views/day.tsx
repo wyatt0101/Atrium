@@ -1,11 +1,13 @@
-// 某一天：左边 2/3 是任务方块（待安排 / 已安排 / 已完成）；右边 1/3 是时刻表
+// 某一天：左边 2/3 是任务方块（待安排 / 已安排 / 已完成）；右边 1/3 是时刻表（随手记显示成时间轴上的小圆点）
+// 右下角是随手记按钮（快捷键 M）
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { ViewTransition } from "react";
 import { BackToCalendar } from "../client/back-to-calendar";
 import { DayBoard } from "../client/day-board";
+import { MemoDock } from "../client/memo-dock";
 import { TimerPanel } from "../client/timer";
-import { getActiveTimer, listDayTasks, timeSpentByTask } from "../data";
+import { getActiveTimer, listDayTasks, listMemosOfDay, timeSpentByTask } from "../data";
 import { addDays, formatDateLabel, today } from "../date";
 
 export function DayView({ userId, date }: { userId: number; date: string }) {
@@ -13,10 +15,12 @@ export function DayView({ userId, date }: { userId: number; date: string }) {
   const spent = timeSpentByTask(userId, date);
   const tasks = listDayTasks(userId, date).map((t) => ({ ...t, spentMs: spent.get(t.id) ?? 0 }));
   const timer = getActiveTimer(userId);
+  const memos = listMemosOfDay(userId, date);
 
   const navBtn = "flex size-9 items-center justify-center rounded-xl text-muted transition hover:bg-surface-2 hover:text-foreground";
 
   return (
+    <>
     <ViewTransition
       key={date}
       enter={{ "nav-forward": "rise-in", "day-next": "slide-from-right", "day-prev": "slide-from-left", default: "none" }}
@@ -51,8 +55,11 @@ export function DayView({ userId, date }: { userId: number; date: string }) {
         </div>
       )}
 
-      <DayBoard key={date} date={date} tasks={tasks} activeTaskId={timer?.taskId ?? null} />
+      <DayBoard key={date} date={date} tasks={tasks} memos={memos} activeTaskId={timer?.taskId ?? null} />
     </div>
     </ViewTransition>
+    {/* 放在过渡外面：切换日期时按钮不跟着页面滑动 */}
+    <MemoDock key={`memo-${date}`} date={date} isToday={isToday} />
+    </>
   );
 }

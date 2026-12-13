@@ -21,6 +21,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/core/ui";
 import { addDays, DAY_MINUTES, formatDateLabel, formatDuration, formatMinutes, today } from "../date";
+import type { MemoEntry } from "../data";
 import type { Task } from "../schema";
 import { callApi } from "./api";
 import { goBackToCalendar } from "./back-to-calendar";
@@ -45,10 +46,12 @@ type DragState = { taskId: number; from: "list" | "timeline"; grabOffset: number
 export function DayBoard({
   date,
   tasks: serverTasks,
+  memos,
   activeTaskId,
 }: {
   date: string;
   tasks: DayTask[];
+  memos: MemoEntry[];
   activeTaskId: number | null;
 }) {
   const router = useRouter();
@@ -227,6 +230,7 @@ export function DayBoard({
         <div className="lg:sticky lg:top-6 lg:self-start">
           <Timeline
             tasks={onTimeline}
+            memos={memos}
             isToday={isToday}
             activeTaskId={activeTaskId}
             draggingTaskId={drag?.from === "timeline" ? drag.taskId : null}

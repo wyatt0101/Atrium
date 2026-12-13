@@ -9,6 +9,8 @@
 - 目前只在本地运行，部署（计划用 Vercel 等平台）以后再做。不要擅自加入部署相关的改动。
 - 现在只有用户自己使用，但设计上要保留扩展成多用户的余地。
 - 动手写某个具体模块之前，先确认用户想要哪些功能。
+- 用户只用 Chrome 浏览器测试，不需要兼容 Safari。
+- 本机没有可用的浏览器自动化（无头浏览器需要伪造登录 Cookie，会被权限拦截）。界面问题请用户在浏览器里确认；需要数据时加临时调试代码让用户贴控制台输出，查完删掉。
 
 ## 技术栈
 Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript · Tailwind CSS 4 · SQLite（better-sqlite3）+ Drizzle ORM · 自己实现的登录（bcryptjs + jose 生成 JWT，存在 httpOnly Cookie `session` 里）· npm
@@ -59,7 +61,11 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
   - 页面过渡用 React `<ViewTransition>`（Next 16 自带，样式在 `app/globals.css`）：日历方块与当天日期栏同名 `day-<date>` 做变形；导航带 `transitionTypes`（`nav-forward` / `nav-back` / `day-prev` / `day-next`）。根节点默认动画已关闭，避免 `router.refresh()` 时闪烁。变形只动卡片外框（快照 `object-fit: none` 不拉伸文字），过渡里不要用 `filter: blur`（大快照会掉帧）
   - 日历里任务按状态着色：待安排 = 琥珀色空心圈，已安排 = 紫色空心圈 + 浅紫底（不显示时间，避免挡住文字），已完成 = 绿色实心勾（`statusOf`、`STATUS_DOT`）
   - 任务池是浮在日历上方的浮框（`FloatingPool`）：拖标题栏移动、可收起成胶囊（P 键切换），位置和收起状态存在 localStorage（`daily.pool.pos`、`daily.pool.collapsed`，只是个人偏好）。可添加任务、拖到某天；日历任务可拖回任务池（碰撞检测优先命中任务池）；从任务池拖出时浮框变半透明且不接收放置
-  - 某一天（`/m/daily/day/<YYYY-MM-DD>`）：不显示模块标题「Daily」和「日历 / 随手记」标签页，日期栏在页面最上方；左 2/3 是三个分色面板（待安排 / 已安排 / 已完成，已完成可折叠），上方 “+ 添加任务” 按钮展开成输入框（快捷键 N，可连续添加）；右 1/3 是时刻表（1 分钟 = 1px，15 分钟吸附）。任务方块拖进时刻表即排程，块可拖动换时间、拖底边改时长、拖回左侧取消排程。随手记和复盘不在这里显示
+  - 某一天（`/m/daily/day/<YYYY-MM-DD>`）：不显示模块标题「Daily」和「日历 / 随手记」标签页，日期栏在页面最上方；左 2/3 是三个分色面板（待安排 / 已安排 / 已完成，已完成可折叠），上方 “+ 添加任务” 按钮展开成输入框（快捷键 N，可连续添加）；右 1/3 是时刻表（1 分钟 = 1px，15 分钟吸附）。任务方块拖进时刻表即排程，块可拖动换时间、拖底边改时长、拖回左侧取消排程。复盘不在这里显示
+  - 随手记（`daily_memos`）：`date` + `minute`（当天分钟数，可补记，所以不等于 `createdAt`；老数据 minute 为空，`backfillMemoMinutes` 在读取时按 createdAt 本地时间补上）。读出来的类型是 `MemoEntry`（minute 必有）。排序 = 日期、分钟、id 倒序；翻页用游标 `?before=YYYY-MM-DD_分钟_id`（不能按 id 翻页：补记的条目 id 大但时间早）
+    - 当天页：右下角渐变按钮 `MemoDock`（快捷键 M，任何一天都能写，时间默认当前钟点、可改），放在 `<ViewTransition>` 外面；保存后广播 `daily:memo-saved`，时刻表滚到新标记并闪一下。时刻表上的标记在 `client/memo-marker.tsx`：刻度栏右边缘的小圆点，相距 <14 分钟的合并成带数字的点；悬停预览、点击固定弹出卡（portal 到 body，因为时刻表会裁剪溢出），可编辑 / 删除
+    - 弹出卡、标记卡的 Esc 用捕获阶段的 window 监听并 `preventDefault`，当天页的“Esc 返回日历”会检查 `defaultPrevented` 跳过
+    - 「随手记」标签页是总览时间线（`client/memos.tsx` 的 `MemoJournal`）：按月吸顶 → 每天一个节点（点击进入那天）→ 每条一个圆点；顶部可直接写（M）、搜索（停顿 300ms 自动查，关键词高亮，最多 100 条）；滚到底自动加载。输入区通用组件 `client/memo-editor.tsx`（⌘/Ctrl+Enter 保存）
   - 标签页只有「日历」「随手记」；旧的 `/m/daily/review/<date>` 重定向到当天页面，`/m/daily/inbox` 重定向到日历。复盘（`daily_reviews`）目前没有界面入口，数据和接口保留
   - 任务归属规则：已完成的任务归到它的 `plannedDate` 那天（不是完成当天）；在今天页面完成顺延过来的任务时，会把 `plannedDate` 改成今天
   - 通用组件 `client/quick-add.tsx`（“+” 展开输入框）；当天页面通过 `AddTaskForm`、日历的任务池面板直接使用它
@@ -70,6 +76,12 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
   - 日期统一用本机时区的 `YYYY-MM-DD` 字符串。番茄钟到点后，服务端在下次读取计时时自动把结束时间记为 开始 + 25 分钟
   - 没做的（以后可以加）：标签、Markdown、项目分组、子任务、AI 总结、周报 / 月报、热力图
 
+## Git 与 GitHub
+- 仓库：https://github.com/wyatt0101/Atrium ，分支 `main`，远程 `origin` 用 SSH（`git@github.com:wyatt0101/Atrium.git`）。本机没有 HTTPS 凭据，也没有 `gh` 命令，HTTPS 推送会失败
+- 提交、推送都要等用户明确要求。提交信息用中文
+- `data/`（数据库）和 `.env*`（除 `.env.example`）在 `.gitignore` 里，不能提交
+
 ## 当前状态（2026-12-08）
-- 项目已改名为 Atrium（文件夹 `/Users/wyatt/Desktop/Codes/atrium`，原名 my-platform），daily 模块显示名改为 Daily（id、网址、表名不变）
-- 外壳（`c8417ad`）、daily 第二版（`fd7918b`）以及之后的日历任务列表/拖动、任务池浮框、页面过渡、改名等改动均已提交。用户账号 `wyatt` 已创建
+- 项目已改名为 Atrium（文件夹 `/Users/wyatt/Desktop/Codes/atrium`，原名 my-platform），daily 模块显示名改为 Daily（id、网址、表名、存储键名不变）
+- 所有改动均已提交并推送到 GitHub（最新 `f99d78b`，README 已重写：介绍、功能、启动步骤、数据存储）。用户账号 `wyatt` 已创建
+- 下一步还没定；路线图见 README（部署、注册多用户、记账模块、Daily 的标签 / Markdown / 周报等）

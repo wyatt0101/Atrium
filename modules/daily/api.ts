@@ -12,6 +12,7 @@ import {
   listDayTasks,
   listInbox,
   listMemos,
+  type MemoCursor,
   saveReflection,
   startTimer,
   stopTimer,
@@ -19,7 +20,7 @@ import {
   updateTask,
   type TaskPatch,
 } from "./data";
-import { DAY_MINUTES, isDateString, isMonthString, today } from "./date";
+import { DAY_MINUTES, isDateString, isMinute, isMonthString, today } from "./date";
 
 const bad = (error: string) => Response.json({ error }, { status: 400 });
 const notFound = () => Response.json({ error: "找不到" }, { status: 404 });
@@ -37,6 +38,14 @@ function parseId(s: string | undefined) {
 
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
+/** 随手记翻页位置 "YYYY-MM-DD_分钟_id" → MemoCursor */
+function parseCursor(s: string | null): MemoCursor | undefined {
+  const [date, minute, id] = (s ?? "").split("_");
+  const m = Number(minute);
+  const i = parseId(id);
+  return isDateString(date) && isMinute(m) && i ? { date, minute: m, id: i } : undefined;
+}
+
 // ── GET ──
 const GET: ModuleApiHandler = (req, { slug, user }) => {
   const params = new URL(req.url).searchParams;
@@ -50,12 +59,9 @@ const GET: ModuleApiHandler = (req, { slug, user }) => {
     }
     case "timer":
       return Response.json(getActiveTimer(user.id));
-    case "memos": {
-      const before = params.get("before");
-      return Response.json(
-        listMemos(user.id, { q: params.get("q")?.trim() || undefined, before: parseId(before ?? undefined) ?? undefined }),
-      );
-    }
+    case "memos":
+      // ?q=关键词 搜索；?before=YYYY-MM-DD_分钟_id 加载更早的一页
+      return Response.json(listMemos(user.id, { q: params.get("q")?.trim() || undefined, before: parseCursor(params.get("before")) }));
     case "calendar": {
       // GET /api/m/daily/calendar/<YYYY-MM> → 日历网格里每天的统计
       const month = slug[1];
@@ -99,9 +105,12 @@ const POST: ModuleApiHandler = async (req, { slug, user }) => {
       return notFound();
     }
     case "memos": {
+      // body: { content, date?: "YYYY-MM-DD", minute?: 0~1439 }，不传就是此刻
       const content = text(body.content);
       if (!content) return bad("content 不能为空");
-      return Response.json(createMemo(user.id, content), { status: 201 });
+      if (body.date !== undefined && !isDateString(body.date)) return bad("date 格式应为 YYYY-MM-DD");
+      if (body.minute !== undefined && !isMinute(body.minute)) return bad("minute 应为 0~1439 的整数");
+      return Response.json(createMemo(user.id, { content, date: body.date, minute: body.minute }), { status: 201 });
     }
   }
   return notFound();
@@ -145,9 +154,17 @@ const PATCH: ModuleApiHandler = async (req, { slug, user }) => {
       return task ? Response.json(task) : notFound();
     }
     case "memos": {
-      const content = text(body.content);
-      if (!content) return bad("content 不能为空");
-      const memo = updateMemo(user.id, id, content);
+      // body 可包含：content、minute
+      const patch: { content?: string; minute?: number } = {};
+      if ("content" in body) {
+        patch.content = text(body.content);
+        if (!patch.content) return bad("content 不能为空");
+      }
+      if ("minute" in body) {
+        if (!isMinute(body.minute)) return bad("minute 应为 0~1439 的整数");
+        patch.minute = body.minute;
+      }
+      const memo = updateMemo(user.id, id, patch);
       return memo ? Response.json(memo) : notFound();
     }
   }

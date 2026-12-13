@@ -98,3 +98,22 @@ export const DAY_MINUTES = 24 * 60;
 export function formatMinutes(min: number) {
   return `${pad(Math.floor(min / 60) % 24)}:${pad(min % 60)}`;
 }
+
+/** 现在是当天的第几分钟 */
+export function nowMinute() {
+  const d = new Date();
+  return d.getHours() * 60 + d.getMinutes();
+}
+
+/** “14:32” → 872；格式不对返回 null（配合 <input type="time"> 使用） */
+export function parseTime(s: string) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  return h < 24 && min < 60 ? h * 60 + min : null;
+}
+
+export function isMinute(v: unknown): v is number {
+  return Number.isInteger(v) && (v as number) >= 0 && (v as number) < DAY_MINUTES;
+}

@@ -43,6 +43,8 @@ export const dailyMemos = sqliteTable("daily_memos", {
   userId: userId(),
   content: text("content").notNull(),
   date: text("date").notNull(), // YYYY-MM-DD
+  /** 记录的时间点：当天 00:00 起的分钟数。可以补记，所以不一定等于 createdAt；老数据为 null，读取时按 createdAt 自动补上 */
+  minute: integer("minute"),
   createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
   updatedAt: timestamp("updated_at").notNull().$defaultFn(() => new Date()),
 });

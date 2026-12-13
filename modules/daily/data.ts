@@ -188,11 +188,40 @@ export function timeSpentByTask(userId: number, date: string) {
 // ───────────────────────── 随手记 ─────────────────────────
 
 export const MEMO_PAGE_SIZE = 30;
+const MEMO_SEARCH_LIMIT = 100;
 
-/** 时间线：按时间倒序，before 是上一页最后一条的 id；q 为关键词搜索 */
-export function listMemos(userId: number, opts: { q?: string; before?: number; limit?: number } = {}) {
+/** 读出来的随手记一定带时间点（minute 不为空） */
+export type MemoEntry = Omit<Memo, "minute"> & { minute: number };
+
+/** 时间线翻页的位置：上一页最后一条的 日期 + 分钟 + id */
+export type MemoCursor = { date: string; minute: number; id: number };
+
+const minuteOf = (d: Date) => d.getHours() * 60 + d.getMinutes();
+const toEntry = (m: Memo): MemoEntry => ({ ...m, minute: m.minute ?? minuteOf(m.createdAt) });
+
+/** 老数据没有 minute：按创建时间（本机时区）补上。只更新 minute 为空的行，重复执行没有影响 */
+function backfillMemoMinutes(userId: number) {
+  const local = (fmt: string) => sql`CAST(strftime(${fmt}, ${dailyMemos.createdAt} / 1000, 'unixepoch', 'localtime') AS INTEGER)`;
+  db.update(dailyMemos)
+    .set({ minute: sql`${local("%H")} * 60 + ${local("%M")}` })
+    .where(and(eq(dailyMemos.userId, userId), isNull(dailyMemos.minute)))
+    .run();
+}
+
+/** 时间线：按记录时间倒序；before 是上一页最后一条的位置；q 为关键词搜索 */
+export function listMemos(userId: number, opts: { q?: string; before?: MemoCursor; limit?: number } = {}): MemoEntry[] {
+  backfillMemoMinutes(userId);
   const conds = [eq(dailyMemos.userId, userId)];
-  if (opts.before) conds.push(lt(dailyMemos.id, opts.before));
+  const b = opts.before;
+  if (b) {
+    conds.push(
+      or(
+        lt(dailyMemos.date, b.date),
+        and(eq(dailyMemos.date, b.date), lt(dailyMemos.minute, b.minute)),
+        and(eq(dailyMemos.date, b.date), eq(dailyMemos.minute, b.minute), lt(dailyMemos.id, b.id)),
+      )!,
+    );
+  }
   if (opts.q) {
     const escaped = opts.q.replace(/[\\%_]/g, (c) => `\\${c}`);
     conds.push(sql`${dailyMemos.content} LIKE ${`%${escaped}%`} ESCAPE '\\'`);
@@ -201,31 +230,53 @@ export function listMemos(userId: number, opts: { q?: string; before?: number; l
     .select()
     .from(dailyMemos)
     .where(and(...conds))
-    .orderBy(desc(dailyMemos.id))
-    .limit(opts.limit ?? MEMO_PAGE_SIZE)
-    .all();
+    .orderBy(desc(dailyMemos.date), desc(dailyMemos.minute), desc(dailyMemos.id))
+    .limit(opts.limit ?? (opts.q ? MEMO_SEARCH_LIMIT : MEMO_PAGE_SIZE))
+    .all()
+    .map(toEntry);
 }
 
-export function listMemosOfDay(userId: number, date: string) {
+/** 某一天的随手记，按时间先后 */
+export function listMemosOfDay(userId: number, date: string): MemoEntry[] {
+  backfillMemoMinutes(userId);
   return db
     .select()
     .from(dailyMemos)
     .where(and(eq(dailyMemos.userId, userId), eq(dailyMemos.date, date)))
-    .orderBy(desc(dailyMemos.id))
-    .all();
+    .orderBy(asc(dailyMemos.minute), asc(dailyMemos.id))
+    .all()
+    .map(toEntry);
 }
 
-export function createMemo(userId: number, content: string) {
-  return db.insert(dailyMemos).values({ userId, content, date: today() }).returning().get();
+/** 总条数、记录过的天数（总览页顶部显示） */
+export function memoStats(userId: number) {
+  const row = db
+    .select({ count: sql<number>`count(*)`, days: sql<number>`count(distinct ${dailyMemos.date})` })
+    .from(dailyMemos)
+    .where(eq(dailyMemos.userId, userId))
+    .get();
+  return { count: row?.count ?? 0, days: row?.days ?? 0 };
 }
 
-export function updateMemo(userId: number, id: number, content: string): Memo | undefined {
-  return db
+/** 新建随手记：不传日期/时间就是“此刻” */
+export function createMemo(userId: number, input: { content: string; date?: string; minute?: number }): MemoEntry {
+  const now = new Date();
+  const row = db
+    .insert(dailyMemos)
+    .values({ userId, content: input.content, date: input.date ?? today(), minute: input.minute ?? minuteOf(now) })
+    .returning()
+    .get();
+  return toEntry(row);
+}
+
+export function updateMemo(userId: number, id: number, patch: { content?: string; minute?: number }): MemoEntry | undefined {
+  const row = db
     .update(dailyMemos)
-    .set({ content, updatedAt: new Date() })
+    .set({ ...patch, updatedAt: new Date() })
     .where(and(eq(dailyMemos.userId, userId), eq(dailyMemos.id, id)))
     .returning()
     .get();
+  return row && toEntry(row);
 }
 
 export function deleteMemo(userId: number, id: number) {

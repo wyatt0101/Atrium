@@ -1,16 +1,7 @@
-// 随手记时间线 + 搜索
-import { Card } from "@/core/ui";
-import { MemoComposer, MemoTimeline } from "../client/memos";
-import { listMemos, MEMO_PAGE_SIZE } from "../data";
+// 随手记总览：所有记录按时间排成时间线，可以直接写、搜索、编辑、删除
+import { MemoJournal } from "../client/memos";
+import { listMemos, MEMO_PAGE_SIZE, memoStats } from "../data";
 
 export function MemosView({ userId }: { userId: number }) {
-  const memos = listMemos(userId);
-  return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <Card>
-        <MemoComposer />
-      </Card>
-      <MemoTimeline initial={memos} pageSize={MEMO_PAGE_SIZE} />
-    </div>
-  );
+  return <MemoJournal initial={listMemos(userId)} pageSize={MEMO_PAGE_SIZE} stats={memoStats(userId)} />;
 }

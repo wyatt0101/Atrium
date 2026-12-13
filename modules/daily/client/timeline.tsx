@@ -6,7 +6,9 @@ import { motion } from "motion/react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { cn } from "@/core/ui";
 import { DAY_MINUTES, formatMinutes } from "../date";
+import type { MemoEntry } from "../data";
 import type { DayTask } from "./day-board";
+import { MemoMarkers } from "./memo-marker";
 
 export const PX_PER_MIN = 1;
 export const SNAP_MIN = 15;
@@ -15,6 +17,7 @@ export const TIMELINE_ID = "timeline";
 
 type Props = {
   tasks: DayTask[]; // 已排进时刻表的任务
+  memos: MemoEntry[]; // 这天的随手记，在时间轴上显示成小圆点
   isToday: boolean;
   activeTaskId: number | null;
   draggingTaskId: number | null;
@@ -53,7 +56,7 @@ function layoutLanes(tasks: DayTask[]) {
 }
 
 export function Timeline(props: Props) {
-  const { tasks, isToday, preview, innerRef } = props;
+  const { tasks, memos, isToday, preview, innerRef } = props;
   const { setNodeRef, isOver } = useDroppable({ id: TIMELINE_ID });
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [nowMin, setNowMin] = useState<number | null>(null);
@@ -97,7 +100,16 @@ export function Timeline(props: Props) {
     >
       <div className="sticky top-0 z-20 flex items-center justify-between border-b border-border/70 bg-surface/85 px-4 py-2.5 backdrop-blur">
         <span className="text-sm font-medium">时刻表</span>
-        <span className="text-xs text-muted">把任务拖到这里安排时间</span>
+        <span className="text-xs text-muted">
+          {memos.length > 0 ? (
+            <>
+              <span className="mr-1 inline-block size-1.5 -translate-y-px rounded-full bg-gradient-to-br from-primary to-[color-mix(in_oklab,var(--primary),#ec4899_55%)] align-middle" />
+              {memos.length} 条随手记
+            </>
+          ) : (
+            "把任务拖到这里安排时间"
+          )}
+        </span>
       </div>
       <div ref={innerRef} className="relative" style={{ height: DAY_MINUTES * PX_PER_MIN }}>
         {/* 小时刻度 */}
@@ -134,6 +146,8 @@ export function Timeline(props: Props) {
             </motion.div>
           )}
         </div>
+
+        <MemoMarkers memos={memos} pxPerMin={PX_PER_MIN} scrollRef={scrollRef} />
 
         {/* 现在 */}
         {nowMin !== null && (
