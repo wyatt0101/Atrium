@@ -24,6 +24,7 @@ import type { CalendarTask, DayStat } from "../data";
 import { addMonths, formatDuration, formatMinutes, monthGrid, monthOf } from "../date";
 import { callApi } from "./api";
 import { saveCalendarOrigin } from "./back-to-calendar";
+import { armMorph } from "./morph";
 import { QuickAdd } from "./quick-add";
 
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
@@ -474,6 +475,7 @@ function DayCell({
   const open = () => {
     if (!canNavigate()) return;
     saveCalendarReturn(viewMonth);
+    armMorph(date);
     router.push(href, { transitionTypes: ["nav-forward"] });
   };
 

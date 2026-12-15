@@ -5,6 +5,7 @@ import { CalendarDays } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { monthGrid, monthOf } from "../date";
+import { armMorph } from "./morph";
 
 const ORIGIN_KEY = "daily.calendar.origin";
 type Router = ReturnType<typeof useRouter>;
@@ -25,6 +26,7 @@ export function calendarHrefFor(date: string) {
 }
 
 export function goBackToCalendar(router: Router, date: string) {
+  armMorph(date);
   router.push(calendarHrefFor(date), { scroll: false, transitionTypes: ["nav-back"] });
 }
 
@@ -33,6 +35,7 @@ export function BackToCalendar({ date }: { date: string }) {
   const router = useRouter();
   useEffect(() => {
     router.prefetch(calendarHrefFor(date));
+    armMorph(date); // 用浏览器的后退按钮返回日历时也能正确变形
   }, [router, date]);
   return (
     <button
