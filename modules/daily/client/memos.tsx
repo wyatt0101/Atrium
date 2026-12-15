@@ -129,7 +129,7 @@ export function MemoJournal({
                 setResults(null);
               }
             }}
-            placeholder="搜索随手记"
+            placeholder="搜索 Moments"
             className="h-12 w-full rounded-2xl border border-border/70 bg-surface pr-9 pl-10 text-sm shadow-card outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
           />
           {query && (
@@ -254,7 +254,7 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
   }
 
   async function remove() {
-    if (!confirm("确定删除这条随手记吗？")) return;
+    if (!confirm("确定删除这条 Moment 吗？")) return;
     try {
       await callApi(`/memos/${memo.id}`, "DELETE");
       actions.deleted(memo.id);
@@ -425,7 +425,7 @@ function Empty({ searching }: { searching: boolean }) {
       <span className={cn("mb-4 flex size-12 items-center justify-center rounded-2xl text-white shadow-md shadow-primary/30", MEMO_GRADIENT)}>
         {searching ? <Search className="size-5" /> : <Feather className="size-5" />}
       </span>
-      <p className="text-sm font-medium">{searching ? "没有找到匹配的记录" : "还没有随手记"}</p>
+      <p className="text-sm font-medium">{searching ? "没有找到匹配的记录" : "还没有 Moments"}</p>
       <p className="mt-1 text-xs text-muted">{searching ? "换个关键词试试" : "按 M 或点上面的输入框，写下第一个想法；在每天的页面里也可以随时记录"}</p>
     </div>
   );

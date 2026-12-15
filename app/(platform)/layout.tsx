@@ -1,6 +1,6 @@
 // 平台外壳：左侧导航（根据 modules.config.ts 自动生成）+ 右侧内容区
 import { House, LogOut, UserRound } from "lucide-react";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { getCurrentUser } from "@/core/auth/current-user";
 import { modules } from "@/modules.config";
 import { NavLink } from "./sidebar-nav";
@@ -25,12 +25,24 @@ export default function PlatformLayout({ children }: LayoutProps<"/">) {
             <House className="size-4" />
             首页
           </NavLink>
-          {modules.map((m) => (
-            <NavLink key={m.id} href={`/m/${m.id}`}>
-              <m.icon className="size-4" />
-              {m.name}
-            </NavLink>
-          ))}
+          {modules.map((m) => {
+            const entries = (m.entries ?? []).map((e) => ({ ...e, href: `/m/${m.id}/${e.path}` }));
+            return (
+              <Fragment key={m.id}>
+                {/* 额外入口的地址不算在模块本身里，避免两个同时高亮 */}
+                <NavLink href={`/m/${m.id}`} exclude={entries.map((e) => e.href)}>
+                  <m.icon className="size-4" />
+                  {m.name}
+                </NavLink>
+                {entries.map((e) => (
+                  <NavLink key={e.href} href={e.href}>
+                    <e.icon className="size-4" />
+                    {e.name}
+                  </NavLink>
+                ))}
+              </Fragment>
+            );
+          })}
         </nav>
         <div className="hidden items-center justify-between gap-2 border-t border-border px-4 py-3 md:flex">
           <Suspense fallback={<span className="text-sm text-muted">…</span>}>

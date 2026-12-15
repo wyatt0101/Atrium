@@ -104,7 +104,7 @@ export function Timeline(props: Props) {
           {memos.length > 0 ? (
             <>
               <span className="mr-1 inline-block size-1.5 -translate-y-px rounded-full bg-gradient-to-br from-primary to-[color-mix(in_oklab,var(--primary),#ec4899_55%)] align-middle" />
-              {memos.length} 条随手记
+              {memos.length} 条 Moments
             </>
           ) : (
             "把任务拖到这里安排时间"

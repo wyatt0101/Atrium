@@ -6,6 +6,9 @@ import { Suspense, type ReactNode } from "react";
 import { cn } from "@/core/ui";
 
 type Props = { href: string; children: ReactNode };
+/** exclude：这些地址（及其子页面）不算当前链接，即使它们以 href 开头 */
+type NavProps = Props & { exclude?: string[] };
+const within = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/");
 
 function LinkView({ href, children, active }: Props & { active: boolean }) {
   return (
@@ -21,17 +24,17 @@ function LinkView({ href, children, active }: Props & { active: boolean }) {
   );
 }
 
-function ActiveLink({ href, children }: Props) {
+function ActiveLink({ href, children, exclude = [] }: NavProps) {
   const pathname = usePathname();
-  const active = href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
+  const active = href === "/" ? pathname === "/" : within(pathname, href) && !exclude.some((x) => within(pathname, x));
   return <LinkView href={href} active={active}>{children}</LinkView>;
 }
 
 // 读取当前 URL 需要放在 Suspense 里（Next 16 要求），先显示无高亮的版本
-export function NavLink({ href, children }: Props) {
+export function NavLink({ href, children, exclude }: NavProps) {
   return (
     <Suspense fallback={<LinkView href={href} active={false}>{children}</LinkView>}>
-      <ActiveLink href={href}>{children}</ActiveLink>
+      <ActiveLink href={href} exclude={exclude}>{children}</ActiveLink>
     </Suspense>
   );
 }

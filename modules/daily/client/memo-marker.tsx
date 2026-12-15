@@ -95,7 +95,7 @@ export function MemoMarkers({
                     else anchors.current.delete(c.key);
                   }}
                   type="button"
-                  aria-label={`${formatMinutes(c.minute)} 的随手记`}
+                  aria-label={`${formatMinutes(c.minute)} 的 Moment`}
                   initial={{ scale: 0 }}
                   animate={{ scale: active ? 1.35 : 1 }}
                   exit={{ scale: 0 }}
@@ -222,7 +222,7 @@ function MemoPopover({
   }
 
   async function remove(id: number) {
-    if (!confirm("确定删除这条随手记吗？")) return;
+    if (!confirm("确定删除这条 Moment 吗？")) return;
     await callApi(`/memos/${id}`, "DELETE").catch(() => null);
     if (cluster.memos.length <= 1) onClose();
     router.refresh();

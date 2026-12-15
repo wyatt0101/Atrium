@@ -16,6 +16,14 @@ export interface ModuleContext {
 
 export type ModuleApiHandler = (req: Request, ctx: ModuleContext) => Response | Promise<Response>;
 
+export interface ModuleEntry {
+  /** 相对模块的路径，例如 "memos" → /m/<id>/memos */
+  path: string;
+  name: string;
+  icon: LucideIcon;
+  description?: string;
+}
+
 export interface PlatformModule {
   /** 唯一 id：用于 URL（/m/<id>、/api/m/<id>）和数据表名前缀 */
   id: string;
@@ -25,6 +33,8 @@ export interface PlatformModule {
   icon: LucideIcon;
   /** 首页卡片上的一句话介绍 */
   description?: string;
+  /** 额外的入口：侧边栏和首页各多显示一项，指向 /m/<id>/<path>（例如 daily 的 Moments） */
+  entries?: ModuleEntry[];
   /** 模块页面，访问 /m/<id>/... 时渲染 */
   Page: (props: ModuleContext) => ReactNode | Promise<ReactNode>;
   /** 模块接口，访问 /api/m/<id>/... 时按请求方法调用 */
