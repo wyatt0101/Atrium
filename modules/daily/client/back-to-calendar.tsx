@@ -41,12 +41,13 @@ export function BackToCalendar({ date }: { date: string }) {
     <button
       type="button"
       onClick={() => goBackToCalendar(router, date)}
+      aria-label="返回日历"
       title="返回日历（Esc）"
-      className="mr-1 flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-sm text-muted transition hover:bg-surface-2 hover:text-foreground"
+      className="flex size-9 items-center justify-center sm:mr-1 sm:size-auto gap-1.5 rounded-xl px-2.5 py-1.5 text-sm text-muted transition hover:bg-surface-2 hover:text-foreground"
     >
       <CalendarDays className="size-4" />
-      日历
-      <kbd className="rounded border border-border px-1 text-[10px] text-muted">Esc</kbd>
+      <span className="hidden sm:inline">日历</span>
+      <kbd className="hidden rounded border border-border px-1 text-[10px] text-muted sm:inline">Esc</kbd>
     </button>
   );
 }

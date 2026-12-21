@@ -25,21 +25,21 @@ export function DayView({ userId, date }: { userId: number; date: string }) {
       exit={{ "nav-back": "fade-out", "day-next": "slide-to-left", "day-prev": "slide-to-right", default: "none" }}
       default="none"
     >
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* 日期栏：和日历里被点击的方块是同一个“元素”，进出时互相变形 */}
       <ViewTransition name={`day-${date}`} share="morph" default="none">
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border/70 bg-surface px-3 py-2.5 shadow-card">
+      <div className="flex items-center gap-0.5 rounded-2xl border border-border/70 bg-surface p-1 sm:flex-wrap sm:gap-2 sm:px-3 sm:py-2.5 shadow-card">
         <BackToCalendar date={date} />
         <Link href={`/m/daily/day/${addDays(date, -1)}`} transitionTypes={["day-prev"]} className={navBtn} aria-label="前一天">
           <ChevronLeft className="size-5" />
         </Link>
-        <h2 className="min-w-40 text-center text-xl font-semibold tracking-tight">{formatDateLabel(date)}</h2>
+        <h2 className="min-w-0 flex-1 text-center text-sm font-semibold tracking-tight min-[360px]:text-base sm:min-w-40 sm:flex-none sm:text-xl">{formatDateLabel(date)}</h2>
         <Link href={`/m/daily/day/${addDays(date, 1)}`} transitionTypes={["day-next"]} className={navBtn} aria-label="后一天">
           <ChevronRight className="size-5" />
         </Link>
         {!isToday && (
-          <Link href={`/m/daily/day/${today()}`} className="ml-1 rounded-xl bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary transition hover:bg-primary/15">
-            回到今天
+          <Link href={`/m/daily/day/${today()}`} className="rounded-xl bg-primary/10 px-2 py-2 text-xs font-medium text-primary transition hover:bg-primary/15 sm:ml-1 sm:px-3 sm:py-1.5 sm:text-sm">
+            <span className="hidden sm:inline">回到</span>今天
           </Link>
         )}
       </div>

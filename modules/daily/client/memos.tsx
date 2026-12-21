@@ -130,7 +130,7 @@ export function MemoJournal({
               }
             }}
             placeholder="搜索 Moments"
-            className="h-12 w-full rounded-2xl border border-border/70 bg-surface pr-9 pl-10 text-sm shadow-card outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
+            className="h-12 w-full rounded-2xl border border-border/70 bg-surface pr-9 pl-10 text-base sm:text-sm shadow-card outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
           />
           {query && (
             <button
@@ -161,7 +161,7 @@ export function MemoJournal({
       ) : (
         <div className="relative">
           {/* 贯穿的时间轴 */}
-          <div className="pointer-events-none absolute top-2 bottom-0 left-[4.25rem] w-px bg-gradient-to-b from-border via-border to-transparent" />
+          <div className="pointer-events-none absolute top-2 bottom-0 left-2 sm:left-[4.25rem] w-px bg-gradient-to-b from-border via-border to-transparent" />
           {months.map((g) => (
             <section key={g.month}>
               <h2 className="sticky top-0 z-10 -mx-2 mb-1 flex items-baseline gap-2 bg-background/80 px-2 pt-4 pb-2 backdrop-blur-md">
@@ -178,7 +178,7 @@ export function MemoJournal({
                   <Fragment key={d.date}>
                     {gap > 2 && (
                       <div className="flex items-center py-1">
-                        <span className="w-[4.25rem]" />
+                        <span className="w-2 sm:w-[4.25rem]" />
                         <span className="-ml-[3px] flex h-6 flex-col justify-between">
                           <span className="size-[3px] rounded-full bg-border" />
                           <span className="size-[3px] rounded-full bg-border" />
@@ -222,9 +222,9 @@ function DayBlock({ day, query, actions }: { day: DayGroup; query: string; actio
         className="group flex items-center py-2"
         title="打开这一天"
       >
-        <span className="w-[4.25rem] pr-4 text-right text-2xl leading-none font-semibold tabular-nums tracking-tight">{d.getDate()}</span>
-        <span className={cn("-ml-[7px] size-3.5 shrink-0 rounded-full border-2 bg-background", tag === "今天" ? "border-primary" : "border-muted/50")} />
-        <span className="ml-4 flex items-center gap-2 text-sm">
+        <span className="order-1 ml-3 text-xl sm:order-none sm:ml-0 sm:w-[4.25rem] sm:pr-4 sm:text-right sm:text-2xl leading-none font-semibold tabular-nums tracking-tight">{d.getDate()}</span>
+        <span className={cn("ml-px sm:-ml-[7px] size-3.5 shrink-0 rounded-full border-2 bg-background", tag === "今天" ? "border-primary" : "border-muted/50")} />
+        <span className="order-2 ml-2 flex items-center gap-2 text-sm sm:ml-4">
           <span className="font-medium">{WEEKDAYS[d.getDay()]}</span>
           {tag && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{tag}</span>}
           <span className="text-xs text-muted">{day.memos.length} 条</span>
@@ -232,8 +232,7 @@ function DayBlock({ day, query, actions }: { day: DayGroup; query: string; actio
         </span>
       </Link>
       <ul className="space-y-2">
-        {/* 同一天里按时间先后，读起来更顺 */}
-        {[...day.memos].reverse().map((m) => (
+        {day.memos.map((m) => (
           <MemoRow key={m.id} memo={m} query={query} actions={actions} />
         ))}
       </ul>
@@ -270,11 +269,11 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
       className="group flex items-start"
     >
-      <span className="w-[4.25rem] pt-3.5 pr-4 text-right text-xs text-muted tabular-nums">{formatMinutes(memo.minute)}</span>
-      <span className={cn("mt-[1.15rem] -ml-1 size-2 shrink-0 rounded-full ring-4 ring-background transition group-hover:scale-125", MEMO_GRADIENT)} />
+      <span className="hidden sm:block w-[4.25rem] pt-3.5 pr-4 text-right text-xs text-muted tabular-nums">{formatMinutes(memo.minute)}</span>
+      <span className={cn("mt-[1.15rem] ml-1 sm:-ml-1 size-2 shrink-0 rounded-full ring-4 ring-background transition group-hover:scale-125", MEMO_GRADIENT)} />
       <div
         className={cn(
-          "relative ml-4 min-w-0 flex-1 rounded-2xl border bg-surface px-4 py-3 shadow-card transition",
+          "relative ml-3 min-w-0 flex-1 rounded-2xl border bg-surface px-3 py-3 sm:ml-4 sm:px-4 shadow-card transition",
           editing ? "border-primary/50 ring-4 ring-primary/10" : "border-border/70 group-hover:-translate-y-px group-hover:border-primary/30",
         )}
       >
@@ -291,10 +290,11 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
           />
         ) : (
           <>
-            <p className="pr-14 text-sm leading-relaxed break-words whitespace-pre-wrap">
+            <span className="mb-2 block text-xs font-medium text-muted tabular-nums sm:hidden">{formatMinutes(memo.minute)}</span>
+            <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap sm:pr-16">
               <Highlight text={memo.content} query={query} />
             </p>
-            <span className="absolute top-2 right-2 flex gap-0.5 opacity-0 transition group-hover:opacity-100">
+            <span className="absolute top-0.5 right-1 flex gap-0.5 transition sm:top-2 sm:right-2 sm:pointer-fine:opacity-0 group-hover:opacity-100 focus-within:opacity-100">
               <button
                 type="button"
                 title="编辑"
@@ -303,11 +303,11 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
                   setDraft({ content: memo.content, minute: memo.minute });
                   setEditing(true);
                 }}
-                className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-foreground"
+                className="rounded-lg p-2.5 text-muted hover:bg-surface-2 hover:text-foreground sm:pointer-fine:p-1.5"
               >
                 <Pencil className="size-3.5" />
               </button>
-              <button type="button" title="删除" aria-label="删除" onClick={remove} className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-danger">
+              <button type="button" title="删除" aria-label="删除" onClick={remove} className="rounded-lg p-2.5 text-muted hover:bg-surface-2 hover:text-danger sm:pointer-fine:p-1.5">
                 <Trash2 className="size-3.5" />
               </button>
             </span>
@@ -379,7 +379,7 @@ function Composer() {
       animate={{ height: open ? "auto" : 48 }}
       transition={{ type: "spring", stiffness: 420, damping: 40 }}
       className={cn(
-        "min-w-0 flex-1 overflow-hidden rounded-2xl border bg-surface transition-[border-color,box-shadow]",
+        "min-w-0 sm:flex-1 overflow-hidden rounded-2xl border bg-surface transition-[border-color,box-shadow]",
         open ? "border-primary/40 shadow-pop ring-4 ring-primary/10" : "border-border/70 shadow-card hover:border-primary/40",
       )}
     >
@@ -412,7 +412,7 @@ function Composer() {
             <Feather className="size-4" />
           </span>
           <span className="flex-1 truncate">{content.trim() ? content : "写下此刻的想法…"}</span>
-          <kbd className="rounded-md bg-surface-2 px-1.5 py-0.5 font-sans text-[10px]">M</kbd>
+          <kbd className="hidden sm:inline rounded-md bg-surface-2 px-1.5 py-0.5 font-sans text-[10px]">M</kbd>
         </motion.button>
       )}
     </motion.div>
@@ -426,7 +426,7 @@ function Empty({ searching }: { searching: boolean }) {
         {searching ? <Search className="size-5" /> : <Feather className="size-5" />}
       </span>
       <p className="text-sm font-medium">{searching ? "没有找到匹配的记录" : "还没有 Moments"}</p>
-      <p className="mt-1 text-xs text-muted">{searching ? "换个关键词试试" : "按 M 或点上面的输入框，写下第一个想法；在每天的页面里也可以随时记录"}</p>
+      <p className="mt-1 text-xs text-muted">{searching ? "换个关键词试试" : "点上面的输入框，写下第一个想法；在每天的页面里也可以随时记录"}</p>
     </div>
   );
 }

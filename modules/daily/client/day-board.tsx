@@ -15,15 +15,14 @@ import {
   type DragMoveEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { ArrowRight, Check, ChevronDown, CircleCheck, Clock, GripVertical, Inbox, ListTodo, Play, Timer, Trash2 } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, CircleCheck, Clock, Ellipsis, GripVertical, Inbox, ListTodo, Play, Timer, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useFinance } from "@/core/finance/client";
 import type { DailyExpenses } from "@/core/finance/model";
-import { ExpenseDock } from "./expenses";
 import { cn } from "@/core/ui";
-import { addDays, DAY_MINUTES, formatDateLabel, formatDuration, formatMinutes, today } from "../date";
+import { addDays, DAY_MINUTES, formatDateLabel, formatDuration, formatMinutes, parseTime, today } from "../date";
 import type { MemoEntry } from "../data";
 import type { Task } from "../schema";
 import { callApi } from "./api";
@@ -97,6 +96,7 @@ export function DayBoard({
 
   const act = (fn: () => Promise<unknown>) => fn().then(() => router.refresh(), () => router.refresh());
   const actions: TileActions = {
+    schedule: (t, scheduledStart) => update(t.id, { plannedDate: date, scheduledStart }),
     toggle: (t) => (t.status === "done" ? update(t.id, { status: "todo" }) : markDone(t)),
     start: (t, mode) => {
       if (mode === "pomodoro" && "Notification" in window && Notification.permission === "default") void Notification.requestPermission();
@@ -212,21 +212,28 @@ export function DayBoard({
 
   return (
     <DndContext id={dndId} sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={endDrag}>
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="min-w-0 space-y-6 lg:col-span-2">
-          <div className="grid grid-cols-3 gap-3">
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
+        <div className="min-w-0 space-y-4 sm:space-y-6 lg:col-span-2">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <Stat label="完成" value={`${done.length}/${tasks.length}`} progress={tasks.length ? done.length / tasks.length : 0} />
             <Stat label="已排时间" value={formatDuration(plannedMin * 60_000)} />
             <Stat label="专注" value={formatDuration(focusMs)} />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex w-full items-center gap-2 lg:w-auto">
               <AddTaskForm plannedDate={date} hotkey="n" placeholder={isToday ? "今天要做什么？回车添加，可以连续输入" : `给 ${formatDateLabel(date)} 加个任务`} />
               <MemoDock date={date} isToday={isToday} />
-              {finance && <ExpenseDock date={date} finance={finance} />}
+              <button
+                type="button"
+                aria-label="跳到时刻表"
+                title="时刻表"
+                onClick={() => innerRef.current?.parentElement?.scrollIntoView({ block: "start" })}
+                className="ml-auto grid size-10 shrink-0 place-items-center rounded-full bg-surface text-primary shadow-card lg:hidden">
+                <Clock className="size-5" />
+              </button>
             </div>
-            <span className="hidden text-xs text-muted sm:block">按住任务方块，拖到右边的时刻表 →</span>
+            <span className="hidden text-xs text-muted lg:block">按住任务方块，拖到右边的时刻表 →</span>
           </div>
 
           <TaskZone>
@@ -274,9 +281,9 @@ export function DayBoard({
 
 function Stat({ label, value, progress }: { label: string; value: string; progress?: number }) {
   return (
-    <div className="rounded-2xl border border-border/70 bg-surface px-4 py-3 shadow-card">
+    <div className="rounded-2xl border border-border/70 bg-surface px-2.5 py-2.5 shadow-card sm:px-4 sm:py-3">
       <p className="text-xs text-muted">{label}</p>
-      <p className="mt-0.5 text-xl font-semibold tabular-nums">{value}</p>
+      <p className="mt-0.5 text-base font-semibold tabular-nums sm:text-xl">{value}</p>
       {progress !== undefined && (
         <div className="mt-2 h-1 overflow-hidden rounded-full bg-border/80">
           <motion.div className="h-full rounded-full bg-primary" initial={false} animate={{ width: `${progress * 100}%` }} />
@@ -297,6 +304,7 @@ function TaskZone({ children }: { children: ReactNode }) {
 }
 
 type TileActions = {
+  schedule: (t: DayTask, start: number | null) => void;
   toggle: (t: DayTask) => void;
   start: (t: DayTask, mode: "stopwatch" | "pomodoro") => void;
   stop: () => void;
@@ -368,7 +376,7 @@ function Group({
       layout="position"
       animate={{ scale: isOver ? 1.01 : 1 }}
       transition={{ type: "spring", stiffness: 500, damping: 36 }}
-      className={cn("rounded-2xl border p-4 shadow-card transition-[border-color,box-shadow]", t.panel, dropHint && (isOver ? t.over : t.target))}
+      className={cn("rounded-2xl border p-3 sm:p-4 shadow-card transition-[border-color,box-shadow]", t.panel, dropHint && (isOver ? t.over : t.target))}
     >
       <button
         type="button"
@@ -408,7 +416,7 @@ function Group({
               {tasks.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-border py-5 text-center text-xs text-muted">{empty}</p>
               ) : (
-                <motion.ul layout className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                <motion.ul layout className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4">
                   <AnimatePresence initial={false} mode="popLayout">
                     {tasks.map((x) => (
                       <motion.li
@@ -444,6 +452,7 @@ function DraggableTile({ task, date, active, hidden, actions }: { task: DayTask;
 
 /** 任务方块 */
 function TileView({ task, date, active, actions, overlay }: { task: DayTask; date: string; active: boolean; actions?: TileActions; overlay?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
   const done = task.status === "done";
   const carried = !done && task.plannedDate !== null && task.plannedDate < date;
   const onTimeline = task.plannedDate === date && task.scheduledStart !== null;
@@ -451,20 +460,21 @@ function TileView({ task, date, active, actions, overlay }: { task: DayTask; dat
   return (
     <div
       className={cn(
-        "group relative flex aspect-[4/3] min-h-28 flex-col rounded-2xl border p-3 transition select-none",
+        "group relative flex min-w-0 flex-col rounded-2xl border p-2.5 lg:aspect-[4/3] lg:min-h-28 lg:p-3 transition select-none",
         done ? "cursor-grab border-border/60 bg-surface-2/60 active:cursor-grabbing" : "cursor-grab border-border bg-surface hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-pop active:cursor-grabbing",
         active && "border-primary bg-primary/5 ring-2 ring-primary/30",
         overlay && "rotate-0 border-primary/50 shadow-pop",
       )}
     >
-      <div className="flex items-start gap-2">
+      <div className="flex items-start gap-2 max-lg:items-center">
         <button
           type="button"
           aria-label={done ? "标记为未完成" : "标记为完成"}
-          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
           onClick={() => actions?.toggle(task)}
           className={cn(
-            "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 transition",
+            "flex size-6 lg:mt-0.5 lg:size-5 shrink-0 items-center justify-center rounded-full border-2 transition",
             done ? "border-success bg-success text-white" : "border-border hover:border-primary hover:bg-primary/10",
           )}
         >
@@ -476,11 +486,23 @@ function TileView({ task, date, active, actions, overlay }: { task: DayTask; dat
             )}
           </AnimatePresence>
         </button>
-        <p className={cn("line-clamp-3 flex-1 text-sm leading-snug font-medium break-words", done && "text-muted line-through")}>{task.title}</p>
-        {!done && !overlay && <GripVertical className="size-4 shrink-0 text-muted/50 opacity-0 transition group-hover:opacity-100" />}
+        <p className={cn("min-w-0 flex-1 text-sm leading-snug font-medium wrap-anywhere lg:line-clamp-3", done && "text-muted line-through")}>{task.title}</p>
+        {!done && actions && (
+          <button
+            type="button"
+            aria-label={task.title + "的操作"}
+            aria-expanded={expanded}
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onClick={() => setExpanded(!expanded)}
+            className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2 text-muted aria-expanded:bg-primary/10 aria-expanded:text-primary lg:hidden">
+            <Ellipsis size={18} />
+          </button>
+        )}
+        {!done && !overlay && <GripVertical className="hidden size-4 shrink-0 text-muted/50 opacity-0 transition group-hover:opacity-100 lg:block" />}
       </div>
 
-      <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2 text-[11px]">
+      <div className="flex flex-wrap items-center gap-1.5 pl-8 text-[11px] lg:mt-auto lg:pt-2 lg:pl-0">
         {active && (
           <span className="flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 font-medium text-primary-foreground">
             <span className="size-1.5 animate-pulse rounded-full bg-white" />
@@ -498,11 +520,44 @@ function TileView({ task, date, active, actions, overlay }: { task: DayTask; dat
         {!onTimeline && !done && !active && <span className="text-muted">{task.durationMin} 分</span>}
       </div>
 
-      {/* 悬停时出现的操作 */}
+      {/* 小屏上可直接选时间，不需要把任务拖到屏幕下方。 */}
+      {expanded && actions && !done && (
+        <form
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const start = parseTime(String(new FormData(e.currentTarget).get("start")));
+            if (start === null) return;
+            actions.schedule(task, start);
+            setExpanded(false);
+          }}
+          className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2 lg:hidden"
+        >
+          <input
+            type="time"
+            aria-label="开始时间"
+            name="start"
+            required
+            max={formatMinutes(DAY_MINUTES - task.durationMin)}
+            defaultValue={onTimeline ? formatMinutes(task.scheduledStart!) : ""}
+            className="h-10 min-w-0 flex-1 rounded-xl bg-surface-2 px-2 text-base [color-scheme:light_dark]"
+          />
+          <button type="submit" className="rounded-xl bg-primary px-3 py-2.5 text-sm text-primary-foreground">
+            {onTimeline ? "修改时间" : "安排时间"}
+          </button>
+          {onTimeline && <button type="button" className="text-sm text-muted" onClick={() => actions.schedule(task, null)}>取消安排</button>}
+        </form>
+      )}
+      {/* 桌面悬停显示，小屏点更多操作展开。 */}
       {actions && !done && (
         <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className="absolute right-2 bottom-2 flex gap-0.5 rounded-xl border border-border bg-surface/95 p-0.5 opacity-0 shadow-sm backdrop-blur transition group-hover:opacity-100 focus-within:opacity-100"
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          className={cn(
+            "mt-2 justify-between lg:absolute lg:right-2 lg:bottom-2 lg:mt-0 lg:flex lg:gap-0.5 lg:rounded-xl lg:border lg:border-border lg:bg-surface/95 lg:p-0.5 lg:opacity-0 lg:shadow-sm lg:backdrop-blur lg:transition lg:group-hover:opacity-100 lg:focus-within:opacity-100",
+            expanded ? "flex" : "hidden",
+          )}
         >
           {active ? (
             <TileBtn title="停止计时" onClick={actions.stop} className="text-primary">
@@ -540,7 +595,7 @@ function TileBtn({ title, onClick, className, children }: { title: string; onCli
       title={title}
       aria-label={title}
       onClick={onClick}
-      className={cn("flex size-7 items-center justify-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-foreground", className)}
+      className={cn("flex size-10 lg:size-7 items-center justify-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-foreground", className)}
     >
       {children}
     </button>

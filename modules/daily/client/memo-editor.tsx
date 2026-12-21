@@ -66,7 +66,7 @@ export function MemoEditor({
         }
       }}
     >
-      <div className="flex items-center gap-2 text-xs text-muted">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
         {dateLabel && <span className="font-medium text-foreground/80">{dateLabel}</span>}
         <input
           type="time"
@@ -76,7 +76,7 @@ export function MemoEditor({
             const v = parseTime(e.target.value);
             if (v !== null) onMinuteChange(v);
           }}
-          className="rounded-lg bg-surface-2 px-2 py-0.5 text-xs text-foreground tabular-nums outline-none focus:ring-2 focus:ring-primary/25"
+          className="min-w-0 rounded-lg bg-surface-2 px-2 py-1.5 text-base [color-scheme:light_dark] sm:py-0.5 sm:text-xs text-foreground tabular-nums outline-none focus:ring-2 focus:ring-primary/25"
         />
       </div>
       <textarea
@@ -85,15 +85,15 @@ export function MemoEditor({
         onChange={(e) => onContentChange(e.target.value)}
         rows={rows}
         placeholder={placeholder}
-        className="w-full resize-none bg-transparent text-sm leading-relaxed outline-none placeholder:text-muted/60"
+        className="w-full min-w-0 resize-none bg-transparent text-base sm:text-sm leading-relaxed outline-none placeholder:text-muted/60"
       />
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] text-muted/80">
+        <span className="hidden text-[11px] text-muted/80 sm:pointer-fine:inline">
           <kbd className="font-sans">⌘</kbd> + <kbd className="font-sans">Enter</kbd> 保存{onCancel && " · Esc 取消"}
         </span>
-        <div className="flex items-center gap-1.5">
+        <div className="ml-auto flex items-center gap-1.5">
           {onCancel && (
-            <button type="button" onClick={onCancel} className="rounded-lg px-2.5 py-1 text-xs text-muted transition hover:bg-surface-2 hover:text-foreground">
+            <button type="button" onClick={onCancel} className="rounded-lg px-2.5 py-2.5 text-sm sm:py-1 sm:text-xs text-muted transition hover:bg-surface-2 hover:text-foreground">
               取消
             </button>
           )}
@@ -101,7 +101,7 @@ export function MemoEditor({
             type="button"
             onClick={() => void submit()}
             disabled={!canSubmit}
-            className="flex items-center gap-1 rounded-lg bg-primary px-3 py-1 text-xs font-medium text-primary-foreground shadow-sm shadow-primary/30 transition active:scale-95 disabled:opacity-40"
+            className="flex items-center gap-1 rounded-lg bg-primary px-3 py-2.5 text-sm sm:py-1 sm:text-xs font-medium text-primary-foreground shadow-sm shadow-primary/30 transition active:scale-95 disabled:opacity-40"
           >
             <CornerDownLeft className="size-3.5" />
             {submitLabel}

@@ -107,14 +107,14 @@ export function QuickAdd({
         onChange={(e) => setTitle(e.target.value)}
         onBlur={popover ? undefined : () => !title.trim() && !busy && close()}
         placeholder={placeholder}
-        className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/70"
+        className="h-8 min-w-0 flex-1 bg-transparent text-base sm:text-sm outline-none placeholder:text-muted/70"
       />
       <button
         type="submit"
         disabled={!title.trim() || busy}
-        className="flex h-8 items-center gap-1 rounded-xl bg-primary px-3 text-xs font-medium text-primary-foreground transition active:scale-95 disabled:opacity-40"
+        className="flex h-10 shrink-0 items-center gap-1 sm:h-8 rounded-xl bg-primary px-3 text-xs font-medium text-primary-foreground transition active:scale-95 disabled:opacity-40"
       >
-        <CornerDownLeft className="size-3.5" />
+        <CornerDownLeft className="hidden size-3.5 sm:block" />
         添加
       </button>
       <button
@@ -140,20 +140,20 @@ export function QuickAdd({
       whileHover={{ scale: 1.03 }}
       whileTap={{ scale: 0.95 }}
       transition={{ type: "spring", stiffness: 520, damping: 38 }}
-      className="group flex items-center gap-2 rounded-full bg-primary py-1.5 pr-4 pl-1.5 text-sm font-medium text-primary-foreground shadow-md shadow-primary/30"
+      className="group flex items-center gap-1.5 rounded-full bg-primary py-2 pr-3 pl-1.5 sm:gap-2 sm:py-1.5 sm:pr-4 text-sm font-medium text-primary-foreground shadow-md shadow-primary/30"
       {...extra}
     >
       <span className={cn("flex size-6 items-center justify-center rounded-full bg-white/20 transition group-hover:rotate-90", popover && open && "rotate-45 group-hover:rotate-45")}>
         <Plus className="size-4" />
       </span>
       {label}
-      {hotkey && <kbd className="ml-1 rounded bg-white/20 px-1.5 text-[10px] font-normal uppercase">{hotkey}</kbd>}
+      {hotkey && <kbd className="ml-1 hidden sm:pointer-fine:inline rounded bg-white/20 px-1.5 text-[10px] font-normal uppercase">{hotkey}</kbd>}
     </motion.button>
   );
 
   if (popover) {
     return (
-      <div ref={rootRef} className={cn("relative", className)}>
+      <div ref={rootRef} className={cn("lg:relative", className)}>
         {button({ onClick: () => (open ? close() : setOpen(true)) })}
         <AnimatePresence>
           {open && (
@@ -164,7 +164,7 @@ export function QuickAdd({
               exit={{ opacity: 0, scale: 0.9, y: -8 }}
               transition={{ type: "spring", stiffness: 520, damping: 36 }}
               style={{ transformOrigin: "top left" }}
-              className="absolute top-full left-0 z-30 mt-2 flex w-[min(28rem,calc(100vw-2rem))] items-center gap-2 rounded-2xl border border-primary/50 bg-surface py-1.5 pr-1.5 pl-3 shadow-pop ring-4 ring-primary/10"
+              className="absolute top-full left-0 z-30 mt-2 flex w-full max-w-md lg:w-md items-center gap-2 rounded-2xl border border-primary/50 bg-surface py-1.5 pr-1.5 pl-3 shadow-pop ring-4 ring-primary/10"
             >
               {fields}
             </motion.form>

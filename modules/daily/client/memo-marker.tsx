@@ -106,7 +106,7 @@ export function MemoMarkers({
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => setPinned((p) => (p === c.key ? null : c.key))}
                   className={cn(
-                    "pointer-events-auto absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-white shadow-sm shadow-primary/40 ring-2 ring-surface",
+                    "pointer-events-auto absolute flex pointer-coarse:after:absolute pointer-coarse:after:size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-white shadow-sm shadow-primary/40 ring-2 ring-surface",
                     MEMO_GRADIENT,
                     many ? "h-4 min-w-4 px-1 text-[9px] leading-none font-semibold" : "size-2.5",
                   )}
@@ -177,7 +177,7 @@ function MemoPopover({
       if (r.left - w - 16 >= 8) {
         setStyle({ left: r.left - w - 14, top: Math.min(Math.max(8, r.top - 18), vh - h - 8) });
       } else {
-        setStyle({ left: Math.min(Math.max(8, r.left - w / 2), vw - w - 8), top: Math.min(r.bottom + 10, vh - h - 8) });
+        setStyle({ left: Math.min(Math.max(8, r.left - w / 2), vw - w - 8), top: Math.max(8, Math.min(r.bottom + 10, vh - h - 8)) });
       }
     }
     place();
@@ -236,7 +236,7 @@ function MemoPopover({
       transition={{ duration: 0.14 }}
       style={style}
       className={cn(
-        "fixed z-50 w-80 overflow-hidden rounded-2xl border border-border/70 bg-surface/95 shadow-pop backdrop-blur",
+        "fixed z-50 w-80 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-border/70 bg-surface/95 shadow-pop backdrop-blur",
         !pinned && "pointer-events-none",
       )}
     >
@@ -251,7 +251,7 @@ function MemoPopover({
           <X className="size-3.5" />
         </button>
       )}
-      <ul className="thin-scroll max-h-[60vh] divide-y divide-border/70 overflow-y-auto">
+      <ul className="thin-scroll max-h-[60dvh] divide-y divide-border/70 overflow-y-auto">
         {cluster.memos.map((m) => (
           <li key={m.id} className="group px-4 py-3">
             {editing === m.id ? (
@@ -271,7 +271,7 @@ function MemoPopover({
                 <div className="mb-1 flex h-5 items-center gap-1 pr-5 text-xs text-muted">
                   <span className="font-medium text-primary tabular-nums">{formatMinutes(m.minute)}</span>
                   {pinned && (
-                    <span className="ml-auto flex gap-0.5 opacity-0 transition group-hover:opacity-100">
+                    <span className="ml-auto flex gap-0.5 pointer-fine:opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
                       <button
                         type="button"
                         title="编辑"
@@ -280,17 +280,17 @@ function MemoPopover({
                           setDraft({ content: m.content, minute: m.minute });
                           setEditing(m.id);
                         }}
-                        className="rounded p-1 hover:bg-surface-2 hover:text-foreground"
+                        className="rounded p-1 pointer-coarse:p-2 hover:bg-surface-2 hover:text-foreground"
                       >
                         <Pencil className="size-3.5" />
                       </button>
-                      <button type="button" title="删除" aria-label="删除" onClick={() => remove(m.id)} className="rounded p-1 hover:bg-surface-2 hover:text-danger">
+                      <button type="button" title="删除" aria-label="删除" onClick={() => remove(m.id)} className="rounded p-1 pointer-coarse:p-2 hover:bg-surface-2 hover:text-danger">
                         <Trash2 className="size-3.5" />
                       </button>
                     </span>
                   )}
                 </div>
-                <p className={cn("text-sm leading-relaxed break-words whitespace-pre-wrap", !pinned && "line-clamp-3")}>{m.content}</p>
+                <p className={cn("text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap", !pinned && "line-clamp-3")}>{m.content}</p>
               </>
             )}
           </li>

@@ -258,16 +258,16 @@ export function MonthCalendar({
 
   return (
     <DndContext id={dndId} sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={onDragCancel}>
-      <div className="space-y-5">
+      <div className="space-y-3 sm:space-y-5">
           {/* 吸顶：月份标题、汇总和星期行，往下滚动时保持在窗口顶部 */}
-          <div className="sticky top-0 z-30 -mx-4 space-y-3 border-b border-border/60 bg-background/85 px-4 pt-3 pb-2.5 backdrop-blur-md md:-mx-10 md:px-10">
+          <div className="sticky top-0 z-30 -mx-4 space-y-2 border-b border-border/60 bg-background/85 px-4 pt-1 sm:space-y-3 sm:pt-3 pb-2.5 backdrop-blur-md md:-mx-10 md:px-10">
           {/* 顶部：月份标题 + 切换 */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-3">
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setPickerOpen((o) => !o)}
-                className="group -ml-2 flex items-baseline gap-2 rounded-xl px-2 py-1 transition hover:bg-surface-2"
+                className="group -ml-2 flex items-center gap-0.5 sm:gap-2 rounded-xl px-2 py-1 transition hover:bg-surface-2"
               >
                 <AnimatePresence mode="popLayout" initial={false} custom={direction}>
                   <motion.span
@@ -276,7 +276,7 @@ export function MonthCalendar({
                     animate={{ y: 0, opacity: 1 }}
                     exit={{ y: direction * -16, opacity: 0 }}
                     transition={{ type: "spring", stiffness: 400, damping: 32 }}
-                    className="text-3xl font-semibold tracking-tight tabular-nums"
+                    className="text-lg min-[360px]:text-xl sm:text-3xl font-semibold tracking-tight tabular-nums"
                   >
                     {y}年{m}月
                   </motion.span>
@@ -297,11 +297,11 @@ export function MonthCalendar({
                 )}
               </AnimatePresence>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center sm:gap-1">
               {finance && <Visibility hidden={finance.hidden} />}
               {month !== monthOf(today) && (
-                <Button variant="soft" className="px-3" onClick={() => go(monthOf(today))}>
-                  <CalendarDays className="size-4" />
+                <Button variant="soft" className="max-sm:px-1.5 max-sm:text-xs sm:px-3" onClick={() => go(monthOf(today))}>
+                  <CalendarDays className="hidden size-4 sm:block" />
                   今天
                 </Button>
               )}
@@ -324,7 +324,7 @@ export function MonthCalendar({
             <span className="ml-3 hidden text-xs xl:inline">· ← → 切换月份 · 拖动任务到其他日期，停在 ◀ ▶ 上可跨月 · P 键开关任务池</span>
           </p>
 
-          <div className="grid grid-cols-7 gap-2 text-center text-xs font-medium text-muted">
+          <div className="grid grid-cols-7 gap-1 text-center sm:gap-2 text-xs font-medium text-muted">
             {WEEKDAYS.map((w, i) => (
               <div key={w} className={cn(i >= 5 && "text-primary/70")}>
                 周{w}
@@ -348,7 +348,7 @@ export function MonthCalendar({
                 animate="center"
                 exit="exit"
                 transition={{ type: "spring", stiffness: 320, damping: 32 }}
-                className="grid grid-cols-7 gap-1.5 sm:gap-2"
+                className="grid grid-cols-7 gap-1 sm:gap-2"
               >
                 {days.map((d, i) => (
                   <DayCell
@@ -422,7 +422,7 @@ function MonthArrow({ id, label, dragging, onClick, children }: { id: string; la
         aria-label={label}
         title={label}
         onClick={onClick}
-        className={cn("px-2.5", dragging && "ring-1 ring-primary/30", isOver && "animate-pulse bg-primary text-primary-foreground hover:bg-primary")}
+        className={cn("max-sm:size-9 max-sm:p-0 sm:px-2.5", dragging && "ring-1 ring-primary/30", isOver && "animate-pulse bg-primary text-primary-foreground hover:bg-primary")}
       >
         {children}
       </Button>
@@ -492,7 +492,7 @@ function DayCell({
       whileHover={draggingId ? undefined : { y: -3 }}
       animate={{ scale: isOver ? 1.04 : 1 }}
       transition={{ type: "spring", stiffness: 500, damping: 30 }}
-      className={cn("relative", (adding || isOver) && "z-20")}
+      className={cn("relative min-w-0", (adding || isOver) && "z-20")}
     >
       <ViewTransition name={inMonth ? `day-${date}` : undefined} share="morph" default="none">
       <div
@@ -504,7 +504,7 @@ function DayCell({
         onMouseEnter={() => router.prefetch(href)}
         style={heat > 0 && !isOver ? { backgroundColor: `color-mix(in oklab, var(--primary) ${Math.round(4 + heat * 18)}%, var(--surface))` } : undefined}
         className={cn(
-          "group flex aspect-square min-h-16 cursor-pointer sm:min-h-0 flex-col rounded-xl border bg-surface p-1 transition outline-none hover:shadow-pop focus-visible:ring-4 focus-visible:ring-primary/20 sm:aspect-auto sm:h-36 sm:rounded-2xl lg:h-40 sm:p-2",
+          "group flex h-[4.25rem] min-w-0 cursor-pointer flex-col items-center rounded-xl border bg-surface px-0.5 py-1 sm:items-stretch transition outline-none hover:shadow-pop focus-visible:ring-4 focus-visible:ring-primary/20 sm:h-36 sm:rounded-2xl lg:h-40 sm:p-2",
           isOver ? "border-primary bg-primary/10 shadow-pop ring-4 ring-primary/20" : isToday ? "border-primary ring-2 ring-primary/25" : "border-border/70",
           !inMonth && !isOver && "opacity-45",
         )}
@@ -535,22 +535,23 @@ function DayCell({
 
         {/* 手机上空间不够，用小圆点表示任务 */}
         {tasks.length > 0 && (
-          <div className="mt-auto flex flex-wrap gap-0.5 sm:hidden">
+          <div className="mt-1 flex max-w-5 flex-wrap justify-center gap-0.5 sm:hidden">
             {tasks.slice(0, 6).map((t) => (
-              <span key={t.id} className={cn("size-1.5 rounded-full", STATUS_DOT[statusOf(t)])} />
+              <span key={t.id} className={cn("size-1 rounded-full", STATUS_DOT[statusOf(t)])} />
             ))}
           </div>
         )}
 
         <ul ref={listRef} className="mt-1 hidden min-h-0 flex-1 space-y-px overflow-hidden sm:block">
-          <AnimatePresence initial={false}>
+          {/* 格子容量变化时重新初始化动画，避免把刚露出的行当成新增任务。 */}
+          <AnimatePresence key={fit} initial={false}>
             {visible.map((t, i) => (
               <TaskRow key={t.id} index={i} task={t} from={date} hidden={t.id === draggingId} onToggle={() => onToggle(t)} />
             ))}
           </AnimatePresence>
           {overflow && <li className="flex h-5 items-center truncate px-1 text-[11px] whitespace-nowrap text-muted">剩下 {tasks.length - visible.length} 项…</li>}
         </ul>
-        {expense && <span className="mt-auto truncate text-right text-[9px] font-semibold tabular-nums text-teal-700 sm:text-xs dark:text-teal-300">{expense}</span>}
+        {expense && <span title={expense} className="mt-auto max-w-full truncate text-right text-[9px] font-semibold tabular-nums text-teal-700 sm:text-xs dark:text-teal-300">{expense}</span>}
       </div>
       </ViewTransition>
 
@@ -718,6 +719,7 @@ function FloatingPool({
   const setCollapsed = (v: boolean) => writePref("daily.pool.collapsed", v);
   const { setNodeRef, isOver } = useDroppable({ id: POOL_ID, data: { pool: true }, disabled: draggingFromPool });
 
+  // 小屏任务池排在月历下方，避免遮挡日期。宽屏沿用可拖动的浮框。
   // 位置：离窗口右边、下边的距离。
   // 注意：必须用 right/bottom 定位，不能用 transform 平移——dnd-kit 计算放置区位置时会忽略 transform，
   // 用 transform 移动后，它还以为任务池在原来的右下角，日历任务就拖不回来了。
@@ -729,7 +731,7 @@ function FloatingPool({
   function startMove(e: React.PointerEvent) {
     if (e.button !== 0) return;
     const el = panelRef.current;
-    if (!el) return;
+    if (!el || getComputedStyle(el).position !== "fixed") return;
     const start = { x: e.clientX, y: e.clientY, ...pos };
     const { width, height } = el.getBoundingClientRect();
     let last = pos;
@@ -800,9 +802,9 @@ function FloatingPool({
         animate={{ opacity: draggingFromPool ? 0.3 : 1, scale: isOver ? 1.03 : 1 }}
         transition={{ type: "spring", stiffness: 500, damping: 36 }}
         className={cn(
-          "fixed z-40 border shadow-pop backdrop-blur-md",
+          "relative mt-4 border shadow-card max-lg:inset-auto! lg:fixed lg:z-40 lg:mt-0 lg:shadow-pop lg:backdrop-blur-md",
           "border-accent/40 bg-surface/90",
-          collapsed ? "rounded-full" : "w-72 rounded-2xl",
+          collapsed ? "w-fit rounded-full" : "w-full rounded-2xl lg:w-72",
           draggingFromPool && "pointer-events-none",
           draggingFromCalendar && isOver && "ring-4 ring-accent/30",
         )}
@@ -837,21 +839,21 @@ function FloatingPool({
               {/* 标题栏：按住拖动整个浮框 */}
               <div
                 onPointerDown={startMove}
-                className="flex cursor-move touch-none items-center gap-2.5 border-b border-accent/20 px-4 py-3 select-none"
+                className="flex items-center lg:cursor-move lg:touch-none gap-2.5 border-b border-accent/20 px-4 py-3 select-none"
               >
                 <span className="flex size-7 items-center justify-center rounded-lg bg-accent/15 text-amber-600 dark:text-amber-300">
                   <Inbox className="size-4" />
                 </span>
                 <h2 className="text-sm font-semibold">任务池</h2>
                 <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-amber-700 tabular-nums dark:text-amber-300">{pool.length}</span>
-                <Move className="ml-auto size-3.5 text-muted/60" />
+                <Move className="ml-auto hidden size-3.5 text-muted/60 lg:block" />
                 <button
                   type="button"
                   title="收起（P）"
                   aria-label="收起任务池"
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => setCollapsed(true)}
-                  className="rounded-lg p-1 text-muted transition hover:bg-surface-2 hover:text-foreground"
+                  className="rounded-lg p-1 text-muted transition hover:bg-surface-2 hover:text-foreground max-lg:ml-auto max-lg:p-2"
                 >
                   <Minus className="size-4" />
                 </button>
@@ -908,7 +910,7 @@ function PoolItem({ index, task, hidden, onComplete, onDelete }: { index: number
         aria-label="删除"
         title="删除"
         onClick={onDelete}
-        className="rounded-md p-0.5 text-muted opacity-0 transition group-hover:opacity-100 hover:text-danger"
+        className="rounded-md p-2 text-muted transition sm:p-0.5 pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-danger"
       >
         <Trash2 className="size-3.5" />
       </button>
@@ -940,7 +942,7 @@ function MonthPicker({ current, today, onPick, onClose }: { current: string; tod
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -8, scale: 0.96 }}
       transition={{ type: "spring", stiffness: 500, damping: 34 }}
-      className="absolute top-full left-0 z-30 mt-2 w-72 origin-top-left rounded-2xl border border-border bg-surface p-3 shadow-pop"
+      className="absolute top-full left-0 z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] origin-top-left rounded-2xl border border-border bg-surface p-3 shadow-pop"
     >
       <div className="mb-2 flex items-center justify-between">
         <Button variant="ghost" className="px-2" aria-label="上一年" onClick={() => setYear((y) => y - 1)}>

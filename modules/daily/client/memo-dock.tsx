@@ -72,7 +72,7 @@ export function MemoDock({ date, isToday }: { date: string; isToday: boolean }) 
   }
 
   return (
-    <div className="relative">
+    <div className="lg:relative">
       <motion.button
         type="button"
         data-memo-dock-button
@@ -82,7 +82,7 @@ export function MemoDock({ date, isToday }: { date: string; isToday: boolean }) 
         transition={{ type: "spring", stiffness: 520, damping: 38 }}
         title="随手记（M）"
         className={cn(
-          "group relative flex items-center gap-2 rounded-full py-1.5 pr-4 pl-1.5 text-sm font-medium text-white shadow-md shadow-primary/30",
+          "group relative flex items-center gap-1.5 rounded-full py-2 pr-3 pl-1.5 sm:gap-2 sm:py-1.5 sm:pr-4 text-sm font-medium text-white shadow-md shadow-primary/30",
           MEMO_GRADIENT,
         )}
       >
@@ -94,7 +94,7 @@ export function MemoDock({ date, isToday }: { date: string; isToday: boolean }) 
           <Feather className="size-3.5" />
         </motion.span>
         随手记
-        <kbd className="ml-1 rounded bg-white/20 px-1.5 text-[10px] font-normal">M</kbd>
+        <kbd className="ml-1 hidden sm:pointer-fine:inline rounded bg-white/20 px-1.5 text-[10px] font-normal">M</kbd>
         {content.trim() && !open && (
           // 有没保存的草稿：右上角一个小点
           <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-surface bg-accent" />
@@ -110,7 +110,7 @@ export function MemoDock({ date, isToday }: { date: string; isToday: boolean }) 
             exit={{ opacity: 0, scale: 0.9, y: -8 }}
             transition={{ type: "spring", stiffness: 520, damping: 36 }}
             style={{ transformOrigin: "top left" }}
-            className="absolute top-full left-0 z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border/70 bg-surface shadow-pop"
+            className="absolute top-full left-0 z-30 mt-2 w-full max-w-96 lg:w-96 overflow-hidden rounded-2xl border border-border/70 bg-surface shadow-pop"
           >
             <div className={cn("h-1", MEMO_GRADIENT)} />
             <div className="p-4">

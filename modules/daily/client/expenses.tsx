@@ -1,26 +1,7 @@
 "use client";
-import { Wallet } from "lucide-react";
 import { useState } from "react";
-import { brief, EntryEditor, Sheet, TransactionRow, Visibility } from "@/core/finance/editor";
-import { money, shanghai, type DailyExpenses, type Entry } from "@/core/finance/model";
-import { Button } from "@/core/ui";
-
-export function ExpenseDock({ date, finance }: { date: string; finance: DailyExpenses }) {
-  const [open, setOpen] = useState(false);
-  if (!finance.options) return null;
-  return (
-    <>
-      {date <= shanghai().date && (
-        <Button className="h-9 rounded-full bg-teal-600 px-3 text-white" onClick={() => setOpen(true)}>
-          <Wallet size={15} />
-          记一笔
-        </Button>
-      )}
-      <Visibility hidden={finance.hidden} />
-      {open && <EntryEditor options={finance.options} date={date} close={() => setOpen(false)} />}
-    </>
-  );
-}
+import { brief, EntryEditor, Sheet, TransactionRow } from "@/core/finance/editor";
+import { money, type DailyExpenses, type Entry } from "@/core/finance/model";
 
 export function ExpenseMarkers({ finance, pxPerMin }: { finance: DailyExpenses; pxPerMin: number }) {
   const [selected, set] = useState<number>();

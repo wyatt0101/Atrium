@@ -4,6 +4,7 @@ import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { Check, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { Visibility } from "@/core/finance/editor";
 import type { DailyExpenses } from "@/core/finance/model";
 import { ExpenseMarkers } from "./expenses";
 import { cn } from "@/core/ui";
@@ -97,12 +98,15 @@ export function Timeline(props: Props) {
         scrollRef.current = el;
       }}
       className={cn(
-        "thin-scroll relative h-[70vh] overflow-y-auto rounded-2xl border bg-surface shadow-card transition-colors lg:h-[calc(100vh-7rem)]",
+        "thin-scroll relative h-[70dvh] overflow-y-auto rounded-2xl border bg-surface shadow-card transition-colors lg:h-[calc(100vh-7rem)]",
         isOver ? "border-primary/60 ring-4 ring-primary/10" : "border-border/70",
       )}
     >
       <div className="sticky top-0 z-20 flex items-center justify-between border-b border-border/70 bg-surface/85 px-4 py-2.5 backdrop-blur">
-        <span className="text-sm font-medium">时刻表</span>
+        <span className="flex items-center gap-1 text-sm font-medium">
+          时刻表
+          {!!props.finance?.items.length && <Visibility hidden={props.finance.hidden} />}
+        </span>
         <span className="text-xs text-muted">
           {memos.length > 0 ? (
             <>
@@ -110,7 +114,7 @@ export function Timeline(props: Props) {
               {memos.length} 条 Moments
             </>
           ) : (
-            "把任务拖到这里安排时间"
+            <><span className="lg:hidden">点任务的 ··· 安排时间</span><span className="hidden lg:inline">把任务拖到这里安排时间</span></>
           )}
         </span>
       </div>
@@ -214,7 +218,7 @@ function Block({
       transition={resizing ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 38 }}
       style={{ left: `calc(${(lane / lanes) * 100}% + ${lane ? 2 : 0}px)`, width: `calc(${100 / lanes}% - ${lanes > 1 ? 2 : 0}px)` }}
       className={cn(
-        "group absolute z-[5] cursor-grab touch-none overflow-hidden rounded-xl border-l-[3px] px-2.5 text-xs shadow-sm select-none active:cursor-grabbing",
+        "group absolute z-[5] cursor-grab touch-none overflow-hidden rounded-xl border-l-[3px] px-2.5 pointer-coarse:pr-6 text-xs shadow-sm select-none active:cursor-grabbing",
         done
           ? "border-success bg-success/10 text-muted"
           : active
@@ -238,7 +242,7 @@ function Block({
         onMouseDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
         onClick={() => onUnschedule(task.id)}
-        className="absolute top-1 right-1 rounded-md p-0.5 opacity-0 transition group-hover:opacity-100 hover:bg-black/10"
+        className="absolute top-1 right-1 rounded-md p-0.5 pointer-fine:opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/10"
       >
         <X className="size-3.5" />
       </button>
