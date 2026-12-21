@@ -19,6 +19,9 @@ import { ArrowRight, Check, ChevronDown, CircleCheck, Clock, GripVertical, Inbox
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useFinance } from "@/core/finance/client";
+import type { DailyExpenses } from "@/core/finance/model";
+import { ExpenseDock } from "./expenses";
 import { cn } from "@/core/ui";
 import { addDays, DAY_MINUTES, formatDateLabel, formatDuration, formatMinutes, today } from "../date";
 import type { MemoEntry } from "../data";
@@ -58,6 +61,7 @@ export function DayBoard({
   const router = useRouter();
   const dndId = useId(); // 固定 id，避免 hydration 报错
   const isToday = date === today();
+  const { data: finance } = useFinance<DailyExpenses>("daily?from=" + date);
 
   // 本地副本：拖动后立刻更新界面，再同步到服务端（服务端数据回来时以服务端为准）
   const [base, setBase] = useState(serverTasks);
@@ -220,6 +224,7 @@ export function DayBoard({
             <div className="flex flex-wrap items-center gap-2">
               <AddTaskForm plannedDate={date} hotkey="n" placeholder={isToday ? "今天要做什么？回车添加，可以连续输入" : `给 ${formatDateLabel(date)} 加个任务`} />
               <MemoDock date={date} isToday={isToday} />
+              {finance && <ExpenseDock date={date} finance={finance} />}
             </div>
             <span className="hidden text-xs text-muted sm:block">按住任务方块，拖到右边的时刻表 →</span>
           </div>
@@ -235,6 +240,7 @@ export function DayBoard({
           <Timeline
             tasks={onTimeline}
             memos={memos}
+            finance={finance}
             isToday={isToday}
             activeTaskId={activeTaskId}
             draggingTaskId={drag?.from === "timeline" ? drag.taskId : null}

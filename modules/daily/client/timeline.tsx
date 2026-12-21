@@ -4,6 +4,8 @@ import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { Check, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import type { DailyExpenses } from "@/core/finance/model";
+import { ExpenseMarkers } from "./expenses";
 import { cn } from "@/core/ui";
 import { DAY_MINUTES, formatMinutes } from "../date";
 import type { MemoEntry } from "../data";
@@ -16,6 +18,7 @@ export const snap = (min: number) => Math.round(min / SNAP_MIN) * SNAP_MIN;
 export const TIMELINE_ID = "timeline";
 
 type Props = {
+  finance?: DailyExpenses;
   tasks: DayTask[]; // 已排进时刻表的任务
   memos: MemoEntry[]; // 这天的随手记，在时间轴上显示成小圆点
   isToday: boolean;
@@ -128,7 +131,7 @@ export function Timeline(props: Props) {
           />
         ))}
 
-        <div className="absolute inset-y-0 right-2 left-14">
+        <div className={cn("absolute inset-y-0 left-14", props.finance?.items.length ? "right-[72px]" : "right-2")}>
           {tasks.map((t) => {
             const l = lanes.get(t.id) ?? { lane: 0, lanes: 1 };
             return <Block key={t.id} task={t} lane={l.lane} lanes={l.lanes} {...props} />;
@@ -147,6 +150,7 @@ export function Timeline(props: Props) {
           )}
         </div>
 
+        {props.finance && <ExpenseMarkers finance={props.finance} pxPerMin={PX_PER_MIN} />}
         <MemoMarkers memos={memos} pxPerMin={PX_PER_MIN} scrollRef={scrollRef} />
 
         {/* 现在 */}

@@ -15,7 +15,7 @@ function LinkView({ href, children, active }: Props & { active: boolean }) {
     <Link
       href={href}
       className={cn(
-        "flex shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm transition",
+        "flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-2 text-sm transition md:gap-3 md:px-3",
         active ? "bg-primary/10 font-medium text-primary" : "text-foreground hover:bg-border/60",
       )}
     >

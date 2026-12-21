@@ -25,10 +25,22 @@ Atrium（中庭）是建筑中连通各个房间的中央大厅。这个项目�
 - **随手记**：时间线形式的笔记，支持搜索
 - **页面过渡**：日历方块与当天页面之间的变形动画（建议使用 Chrome）
 
+### Finance 模块（`/m/finance`）
+
+- 首次使用时打开「账户」，选择币种并输入当前余额，默认从今天开始记账。若要补记此前的流水，请修改开始日期，填写首笔流水之前的余额。账户卡片上点「编辑」可更名、换色、修正起点或归档。没有流水和估值时，还可更改类型、币种或删除账户。归档后保留历史和余额。
+- 在银行卡、钱包等账户点「对账」，填写今天或上月末的实际余额。确认后，实际余额低于账面余额会生成一笔支出，高于账面余额会生成一笔收入，余额一致则不生成流水。差额归到「对账差额」分类，计入对应月份收支。上月末对账保留本月流水对余额的影响。
+- 之后想起漏记的消费时，直接修改这笔「对账差额」的分类和备注。若只想起一部分，先把差额流水减去这部分金额，再单独补记，避免重复计算。删除差额流水会相应恢复余额。
+- 点击「记一笔」记录收支或转账。Dashboard 合并月度总览和年度分析。点击资产曲线查看不同月份的账户占比，流水支持快捷和自定义金额范围。在「设置」中管理两级分类或下载个人 Finance JSON。
+- 账户间转账同时影响两边余额，统计收支时排除。跨币种转账需填写实际到账金额。每笔收支保留当时填写的汇率，资产按统计日有效汇率折算成人民币。
+- 投资账户按日末总市值手动估值。新估值覆盖截至当日的余额，之后的资金变动继续累加。估值变动单独展示。
+- Daily 月历显示每日支出，单日页可直接记账、查看时刻表消费标记。眼睛按钮切换 Daily 金额显示。
+
+首次安装 Finance 前，先备份 SQLite 数据库并确认目标路径。运行 `npm run db:push` 同步表结构，新增六张 `finance_` 表及相关索引。对账直接使用流水表，无需额外建表。旧开发版的 `finance_reconciliations` 表已停用，若其中有数据，升级前需核实差额并转换为流水。若出现删除既有表或字段的提示，请先停止并检查差异。Drizzle 配置使用进程环境中的 `DATABASE_PATH`，默认路径为 `data/app.db`。
+
 ## 快速开始
 
 ### 环境要求
-- [Node.js](https://nodejs.org/) 20.9 或更高版本（自带 npm）
+- [Node.js](https://nodejs.org/) 22 或更高版本（自带 npm）
 - Git
 
 ### 第一次运行
@@ -70,6 +82,7 @@ npm run dev
 | `npm run dev` | 启动开发服务器（改代码自动刷新） |
 | `npm run build` / `npm run start` | 生产构建 / 运行构建结果 |
 | `npm run typecheck` / `npm run lint` | 类型检查 / 代码检查 |
+| `node --import tsx --test modules/finance/finance.test.ts` | 在全新临时库运行 Finance 测试 |
 | `npm run db:push` | 把数据表定义同步到数据库（改了 `schema.ts` 之后运行） |
 | `npm run create-user -- <用户名>` | 创建账号 / 重置密码 |
 | `npm run new-module -- <id> [显示名]` | 新建模块并自动登记 |
@@ -90,6 +103,7 @@ core/                    平台公共能力，模块只能引用这里
 modules/                 功能模块，每个一个文件夹
   _template/             模块模板（不启用，用于复制）
   daily/                 Daily 模块
+  finance/               Finance 模块
 modules.config.ts        模块注册表
 proxy.ts                 未登录拦截（页面跳转 /login，接口返回 401）
 scripts/                 命令行脚本（创建用户、新建模块）
@@ -107,6 +121,10 @@ data/                    SQLite 数据库文件（不进 Git）
 | `daily_time_entries` | 计时记录：秒表 / 番茄钟的开始与结束时间 |
 | `daily_memos` | 随手记 |
 | `daily_reviews` | 每日复盘（目前没有界面入口，数据保留） |
+| `finance_accounts`、`finance_categories` | 账户与两级分类 |
+| `finance_transactions` | 收入、支出与账户间转账 |
+| `finance_exchange_rates`、`finance_valuations` | 人民币汇率与投资账户日末估值 |
+| `finance_settings` | 用户的 Daily 金额显示偏好 |
 
 ## 新增一个模块
 
@@ -137,5 +155,5 @@ npm run db:push
 
 - [ ] 部署上线（Vercel 等）
 - [ ] 注册页面，支持多用户
-- [ ] 记账模块
+- [x] Finance 记账模块
 - [ ] Daily：标签、Markdown、子任务、周报 / 月报、AI 总结

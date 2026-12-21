@@ -19,6 +19,9 @@ import { CalendarDays, Check, ChevronLeft, ChevronRight, GripVertical, Inbox, Mi
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, ViewTransition, type ReactNode } from "react";
+import { useFinance } from "@/core/finance/client";
+import { brief, Visibility } from "@/core/finance/editor";
+import type { DailyExpenses } from "@/core/finance/model";
 import { Button, cn } from "@/core/ui";
 import type { CalendarTask, DayStat } from "../data";
 import { addMonths, formatDuration, formatMinutes, monthGrid, monthOf } from "../date";
@@ -245,6 +248,7 @@ export function MonthCalendar({
 
   const stats = cache[month];
   const days = monthGrid(month);
+  const { data: finance } = useFinance<DailyExpenses>("daily?from=" + days[0] + "&to=" + days.at(-1));
   const [y, m] = month.split("-").map(Number);
   const inMonth = Object.entries(stats ?? {}).filter(([d]) => monthOf(d) === month).map(([, s]) => s);
   const sum = inMonth.reduce(
@@ -294,6 +298,7 @@ export function MonthCalendar({
               </AnimatePresence>
             </div>
             <div className="flex items-center gap-1">
+              {finance && <Visibility hidden={finance.hidden} />}
               {month !== monthOf(today) && (
                 <Button variant="soft" className="px-3" onClick={() => go(monthOf(today))}>
                   <CalendarDays className="size-4" />
@@ -354,6 +359,7 @@ export function MonthCalendar({
                     inMonth={monthOf(d) === month}
                     isToday={d === today}
                     stat={stats?.[d]}
+                    expense={finance?.totals[d] ? (finance.hidden ? "•••" : brief(finance.totals[d])) : undefined}
                     draggingId={active?.task.id ?? null}
                     canNavigate={() => !justDragged.current}
                     onAdd={(title) => addTask(d, title)}
@@ -431,6 +437,7 @@ function DayCell({
   inMonth,
   isToday,
   stat,
+  expense,
   draggingId,
   canNavigate,
   onAdd,
@@ -442,6 +449,7 @@ function DayCell({
   inMonth: boolean;
   isToday: boolean;
   stat?: DayStat;
+  expense?: string;
   draggingId: number | null;
   canNavigate: () => boolean;
   onAdd: (title: string) => Promise<void>;
@@ -496,7 +504,7 @@ function DayCell({
         onMouseEnter={() => router.prefetch(href)}
         style={heat > 0 && !isOver ? { backgroundColor: `color-mix(in oklab, var(--primary) ${Math.round(4 + heat * 18)}%, var(--surface))` } : undefined}
         className={cn(
-          "group flex aspect-square cursor-pointer flex-col rounded-xl border bg-surface p-1 transition outline-none hover:shadow-pop focus-visible:ring-4 focus-visible:ring-primary/20 sm:aspect-auto sm:h-36 sm:rounded-2xl lg:h-40 sm:p-2",
+          "group flex aspect-square min-h-16 cursor-pointer sm:min-h-0 flex-col rounded-xl border bg-surface p-1 transition outline-none hover:shadow-pop focus-visible:ring-4 focus-visible:ring-primary/20 sm:aspect-auto sm:h-36 sm:rounded-2xl lg:h-40 sm:p-2",
           isOver ? "border-primary bg-primary/10 shadow-pop ring-4 ring-primary/20" : isToday ? "border-primary ring-2 ring-primary/25" : "border-border/70",
           !inMonth && !isOver && "opacity-45",
         )}
@@ -542,6 +550,7 @@ function DayCell({
           </AnimatePresence>
           {overflow && <li className="flex h-5 items-center truncate px-1 text-[11px] whitespace-nowrap text-muted">剩下 {tasks.length - visible.length} 项…</li>}
         </ul>
+        {expense && <span className="mt-auto truncate text-right text-[9px] font-semibold tabular-nums text-teal-700 sm:text-xs dark:text-teal-300">{expense}</span>}
       </div>
       </ViewTransition>
 

@@ -4,10 +4,12 @@
 import type { PlatformModule } from "@/core/module-types";
 // @modules:imports
 import daily from "@/modules/daily";
+import finance from "@/modules/finance";
 
 export const modules: PlatformModule[] = [
   // @modules:list
   daily,
+  finance,
 ];
 
 const ids = new Set<string>();

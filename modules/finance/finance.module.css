@@ -1,0 +1,39 @@
+.finance :is(button, a, input[type="month"]):not(:disabled) {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.finance :is(button, a):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .finance :is(button, a) {
+    transition: background-color 160ms ease, color 160ms ease, scale 220ms cubic-bezier(0.2, 0.85, 0.35, 1.35);
+  }
+  .finance :is(button:enabled, a):active {
+    scale: 0.975;
+    transition-duration: 85ms;
+  }
+  .content {
+    transition: opacity 140ms ease;
+  }
+  .content,
+  .finance :global(.finance-enter),
+  .finance dialog[open] {
+    animation: appear 220ms cubic-bezier(0.2, 0.75, 0.2, 1);
+  }
+  .finance dialog[open]::backdrop {
+    animation: fade 180ms ease;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    translate: 0 5px;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
