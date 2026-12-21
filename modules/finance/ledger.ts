@@ -14,6 +14,26 @@ export function byDay(entries: Entry[]) {
   for (const e of entries) (days[e.date] ??= []).push(e);
   return days;
 }
+// 当月按相同日期比较，已结束的月份按整月比较。上月较短时自然截止到月末。
+export function previousTotals(entries: Entry[], month: string, today: string) {
+  const previous = monthOffset(month, -1);
+  const end = today.startsWith(month) ? previous + today.slice(7) : monthEnd(previous);
+  const rows = entries.filter((e) => e.kind !== "transfer" && e.date.startsWith(previous) && e.date <= end);
+  return rows.length ? totals(rows) : null;
+}
+
+export function cumulativeTotals(entries: Entry[], days: number) {
+  const points: Totals[] = Array.from({ length: days + 1 }, () => ({ income: 0, expense: 0 }));
+  for (const e of entries) {
+    const day = Number(e.date.slice(8));
+    if (day <= days && e.kind !== "transfer") points[day][e.kind] += e.cny;
+  }
+  for (let i = 1; i <= days; i++) {
+    points[i].income += points[i - 1].income;
+    points[i].expense += points[i - 1].expense;
+  }
+  return points;
+}
 // 估值是当日收盘后的绝对市值。之前的转账已经计入市值，仅叠加之后的资金变化。
 export function balances(book: Ledger, date: string) {
   const list = book.accounts
@@ -98,6 +118,7 @@ export function summary(book: Ledger, month: string, today: string) {
     yearExpenses,
     annual: totals(yearRows),
     monthly: totals(entries),
+    previous: previousTotals(book.entries, month, today),
     groups,
   };
 }

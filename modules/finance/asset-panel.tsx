@@ -1,12 +1,66 @@
 "use client";
-import { useState } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, ArrowRight, RotateCcw } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ArrowRight, Eye, EyeOff, RotateCcw } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { money } from "@/core/finance/model";
 import { Card, cn } from "@/core/ui";
 import { allocation, type View } from "./ledger";
 import { Trend, heading, Empty } from "./charts";
+
+function AssetCard({
+  title,
+  caption,
+  action,
+  children,
+}: {
+  title: string;
+  caption: string;
+  action: ReactNode;
+  children: ReactNode;
+}) {
+  const [visible, setVisible] = useState(false);
+  const label = (visible ? "隐藏" : "显示") + title;
+
+  // Next.js 会保留离开页面前的状态，返回时需要重新隐藏资产。
+  useLayoutEffect(() => {
+    return () => setVisible(false);
+  }, []);
+
+  return (
+    <Card className="min-w-0 rounded-3xl">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2">
+          <h3 className={heading}>
+            {title}
+            <span className="block text-xs font-normal text-muted sm:ml-2 sm:inline">{caption}</span>
+          </h3>
+          <button
+            type="button"
+            aria-label={label}
+            title={label}
+            onClick={() => setVisible((shown) => !shown)}
+            className="grid size-9 place-items-center rounded-xl bg-surface-2 text-muted hover:bg-primary/10 hover:text-primary"
+          >
+            {visible ? <Eye size={17} /> : <EyeOff size={17} />}
+          </button>
+        </div>
+        {action}
+      </div>
+      <div
+        inert={!visible}
+        className={cn(
+          "flow-root",
+          visible
+            ? "motion-safe:transition-[filter,opacity] motion-safe:duration-200"
+            : "pointer-events-none opacity-60 blur-md select-none"
+        )}
+      >
+        {children}
+      </div>
+    </Card>
+  );
+}
 
 export function AssetPanel({
   book,
@@ -38,12 +92,10 @@ export function AssetPanel({
   }
   return (
     <div className="grid min-w-0 gap-4 xl:grid-cols-[1.45fr_1fr]">
-      <Card className="min-w-0 rounded-3xl">
-        <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-          <h3 className={heading}>
-            {current ? "当前总资产" : "月末总资产"}
-            <span className="text-xs font-normal text-muted"> · {point.key} · CNY</span>
-          </h3>
+      <AssetCard
+        title={current ? "当前总资产" : "月末总资产"}
+        caption={point.key + " · CNY"}
+        action={
           <button
             className="inline-flex h-7 items-center gap-1 rounded-full bg-primary/10 px-2 text-primary enabled:hover:bg-primary/15 disabled:bg-transparent disabled:px-0 disabled:text-muted"
             disabled={pinned === 11}
@@ -58,7 +110,8 @@ export function AssetPanel({
               </>
             )}
           </button>
-        </div>
+        }
+      >
         <div className="mt-2 text-3xl font-semibold tracking-tight break-all tabular-nums sm:text-4xl">
           {money(point.total)}
         </div>
@@ -83,19 +136,19 @@ export function AssetPanel({
           )}
         </div>
         <Trend report={book} assets selected={i} pin={select} peek={peek} />
-      </Card>
-      <Card className="min-w-0 rounded-3xl">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className={heading}>
-            账户分布 <span className="ml-1 text-xs font-normal text-muted">{point.key}</span>
-          </h3>
+      </AssetCard>
+      <AssetCard
+        title="账户分布"
+        caption={point.key}
+        action={
           <Link
             className="inline-flex items-center gap-1 text-xs font-medium text-primary"
             href={"/m/finance/accounts?month=" + point.key}
           >
             管理账户 <ArrowRight size={14} />
           </Link>
-        </div>
+        }
+      >
         {positive.length > 0 && (
           <div
             className="mt-5 flex h-3 overflow-hidden rounded-full bg-surface-2"
@@ -145,7 +198,7 @@ export function AssetPanel({
         {accounts.some((a) => a.base < 0) && (
           <p className="mt-2 text-xs text-muted">占比按正余额计算，负余额已扣入总资产。</p>
         )}
-      </Card>
+      </AssetCard>
     </div>
   );
 }

@@ -6,7 +6,34 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { convert, parseDecimal, ONE, validDate, type Account, type Entry } from "@/core/finance/model";
-import { allocation, balances, summary, totals } from "./ledger";
+import { allocation, balances, cumulativeTotals, previousTotals, summary, totals } from "./ledger";
+import { treemap } from "./treemap";
+
+test("矩形树图按金额分配面积，不重叠且不超出边界", () => {
+  for (const values of [
+    [],
+    [100],
+    [8, 8, 8],
+    [302290, 179650, 127790, 22080, 18600, 18280, 11690],
+    [99999, 1],
+  ]) {
+    const tiles = treemap(values);
+    const sum = values.reduce((s, n) => s + n, 0);
+    assert.equal(tiles.length, values.length);
+    for (const [i, t] of tiles.entries()) {
+      assert(t.left >= 0 && t.top >= 0 && t.left + t.width <= 100.000001 && t.top + t.height <= 100.000001);
+      assert(Math.abs((t.width * t.height) / 10000 - values[i] / sum) < 1e-9);
+      for (const b of tiles.slice(0, i)) {
+        assert(
+          t.left >= b.left + b.width ||
+            b.left >= t.left + t.width ||
+            t.top >= b.top + b.height ||
+            b.top >= t.top + t.height
+        );
+      }
+    }
+  }
+});
 
 test("金额精度、汇率舍入和闰日", () => {
   assert.equal(parseDecimal("18.20", 2), 1820);
@@ -91,6 +118,26 @@ test("Finance 临时账本集成", async (t) => {
   };
   const post = (patch: Record<string, unknown>) => save(1, "transactions", { ...template, ...patch }) as Entry;
   const total = (date = "2024-12-31") => balances(ledger(1), date).total;
+  await t.test("月度卡片按日累计，跨年比较同期、整月和闰月时不计转账", () => {
+    const rows = [
+      post({ date: "2023-12-31", amount: 500 }),
+      post({ date: "2023-12-02", kind: "income", categoryId: wage.id, amount: 1200 }),
+      post({ date: "2023-12-02", kind: "transfer", toId: cash.id }),
+      post({ date: "2023-12-02", amount: 300 }),
+    ];
+    const points = cumulativeTotals(rows, 31);
+    assert.equal(points.length, 32);
+    assert.deepEqual(points[0], { income: 0, expense: 0 });
+    assert.deepEqual(points[2], { income: 1200, expense: 300 });
+    assert.deepEqual(points[30], points[2]);
+    assert.deepEqual(points[31], totals(rows));
+    assert.deepEqual(previousTotals(rows, "2024-01", "2024-01-02"), points[2]);
+    assert.deepEqual(previousTotals(rows, "2024-01", "2024-02-01"), points[31]);
+    assert.equal(previousTotals(rows, "2024-01", "2024-01-01"), null);
+    const leap = post({});
+    assert.deepEqual(previousTotals([leap], "2024-03", "2024-03-31"), { expense: 2000, income: 0 });
+    for (const e of [...rows, leap]) remove(1, "transactions", e.id);
+  });
   await t.test("隔离账户、分类与交易，拒绝无效日期及金额", () => {
     for (const patch of [
       { accountId: other.id },

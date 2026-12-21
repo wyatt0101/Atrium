@@ -1,8 +1,11 @@
 "use client";
 import { useId, useState } from "react";
+import { motion } from "motion/react";
 import { Card, cn } from "@/core/ui";
 import { compact, dateOffset, money, monthEnd, weekday } from "@/core/finance/model";
 import { byDay, totals, type Summary } from "./ledger";
+import { treemap } from "./treemap";
+import styles from "./finance.module.css";
 
 export type Drill = { date?: string; group?: number; account?: number };
 export type Open = (filter: Drill) => void;
@@ -136,7 +139,9 @@ export function Trend(props: TrendProps) {
                 const next = Math.min(count - 1, Math.max(0, i + (e.key === "ArrowLeft" ? -1 : 1)));
                 previewPoint(undefined);
                 select(next);
-                e.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus({ preventScroll: true });
+                e.currentTarget.parentElement
+                  ?.querySelectorAll("button")
+                  [next]?.focus({ preventScroll: true });
               }}
               className={cn(
                 "flex min-w-0 items-end justify-center rounded-lg pb-1 text-[10px] tabular-nums disabled:opacity-35 sm:text-xs",
@@ -199,21 +204,109 @@ export function DailyBars({ report: r, open }: { report: Summary; open: Open }) 
     </Card>
   );
 }
+export function ChartSwitch({
+  labels,
+  second,
+  select,
+}: {
+  labels: [string, string];
+  second: boolean;
+  select: (second: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex gap-1 rounded-xl bg-surface-2 p-1">
+      {labels.map((label, i) => {
+        const selected = second === !!i;
+        return (
+          <button
+            key={label}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => select(!!i)}
+            className={cn("relative rounded-lg px-3 py-2 text-xs font-medium", !selected && "text-muted")}
+          >
+            {selected && (
+              <motion.span
+                layoutId={id}
+                transition={{ type: "spring", stiffness: 460, damping: 36 }}
+                className="absolute inset-0 rounded-lg bg-surface shadow-card"
+              />
+            )}
+            <span className="relative">{label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Breakdown({ report: r, open }: { report: Summary; open: Open }) {
+  const [ring, showRing] = useState(false);
   const [active, setActive] = useState(0);
   const sum = r.monthly.expense;
-  const g = r.groups[active] ?? r.groups[0];
-  const slices = r.groups.map(({ value, category }, i) => {
-    const start = r.groups.slice(0, i).reduce((s, v) => s + v.value, 0);
-    return category.color + " " + (100 * start) / sum + "% " + (100 * (start + value)) / sum + "%";
-  });
+  const groups = r.groups.filter((item) => item.value > 0);
+  const g = groups[active] ?? groups[0];
+  const share = (value: number) => (value / sum < 0.001 ? "<0.1%" : ((value / sum) * 100).toFixed(1) + "%");
+  const tiles = ring ? [] : treemap(groups.map((item) => item.value));
+  const slices: string[] = [];
+  let offset = 0;
+  for (const { value, category } of groups) {
+    const start = offset;
+    offset += value;
+    slices.push(category.color + " " + (100 * start) / sum + "% " + (100 * offset) / sum + "%");
+  }
   return (
     <Card className="min-w-0">
-      <h3 className={heading}>支出构成</h3>
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <h3 className={heading}>支出构成</h3>
+        <ChartSwitch labels={["矩形树图", "环形图"]} second={ring} select={showRing} />
+      </div>
       {!sum ? (
         <Empty>这个月还没有支出</Empty>
+      ) : !ring ? (
+        <div className="finance-enter mt-3">
+          <div className="relative -mx-0.5 h-48 sm:h-40" role="group" aria-label="分类支出矩形树图">
+            {tiles.map(({ left, top, width, height }, i) => {
+              const { category, value } = groups[i];
+              const hint = [category.name, money(value), share(value)].join(" · ");
+              return (
+                <button
+                  key={category.id}
+                  type="button"
+                  aria-label={hint}
+                  title={hint}
+                  onMouseEnter={() => setActive(i)}
+                  onFocus={() => setActive(i)}
+                  onClick={() => open({ group: category.id })}
+                  className="absolute overflow-hidden rounded-xl p-0.5 hover:brightness-110 focus-visible:z-10"
+                  style={{ left: left + "%", top: top + "%", width: width + "%", height: height + "%" }}
+                >
+                  <span
+                    className={cn(
+                      styles.tile,
+                      "flex size-full flex-col items-center justify-center overflow-hidden rounded-[10px] text-xs text-white"
+                    )}
+                    style={{ backgroundColor: category.color }}
+                  >
+                    <span className={cn(styles.tileName, "max-w-full truncate px-0.5 font-medium")}>
+                      {category.name}
+                    </span>
+                    <b className={cn(styles.tileShare, "font-semibold tabular-nums")}>{share(value)}</b>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-2 flex items-center gap-2 text-xs tabular-nums">
+            <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: g.category.color }} />
+            <span className="truncate">{g.category.name}</span>
+            <b className="ml-auto">{money(g.value)}</b>
+            <span className="text-muted">{share(g.value)}</span>
+          </div>
+        </div>
       ) : (
-        <div className="mt-4 flex min-h-44 flex-wrap items-center justify-around gap-5">
+        <div className="finance-enter mt-3 flex min-h-44 flex-wrap items-center justify-around gap-5">
           <button
             onClick={() => open({ group: g.category.id })}
             aria-label={"查看" + g.category.name + "流水"}
@@ -222,11 +315,11 @@ export function Breakdown({ report: r, open }: { report: Summary; open: Open }) 
           >
             <span className="flex size-[74%] flex-col items-center justify-center rounded-full bg-surface">
               <span className="max-w-20 truncate text-xs text-muted">{g.category.name}</span>
-              <b className="text-lg">{((g.value / sum) * 100).toFixed(1)}%</b>
+              <b className="text-lg">{share(g.value)}</b>
             </span>
           </button>
           <div className="thin-scroll max-h-48 min-w-44 flex-1 overflow-auto">
-            {r.groups.map(({ category: c, value }, i) => (
+            {groups.map(({ category: c, value }, i) => (
               <button
                 key={c.id}
                 onMouseEnter={() => setActive(i)}
@@ -238,7 +331,7 @@ export function Breakdown({ report: r, open }: { report: Summary; open: Open }) 
                 <span className="truncate">{c.name}</span>
                 <span className="ml-auto text-xs tabular-nums">{money(value)}</span>
                 <span className="w-11 shrink-0 text-right text-xs tabular-nums text-muted">
-                  {((value / sum) * 100).toFixed(1)}%
+                  {share(value)}
                 </span>
               </button>
             ))}

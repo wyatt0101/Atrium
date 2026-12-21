@@ -37,3 +37,38 @@
     opacity: 0;
   }
 }
+
+.tile {
+  container-type: size;
+  background-image: linear-gradient(145deg, rgb(20 20 43 / 5%), rgb(20 20 43 / 30%));
+  text-shadow: 0 1px 3px rgb(0 0 0 / 22%);
+}
+.tileName,
+.tileShare {
+  display: none;
+}
+@container (min-width: 25px) and (min-height: 16px) {
+  .tileName {
+    display: block;
+    font-size: 10px;
+  }
+}
+@container (min-width: 33px) and (min-height: 21px) {
+  .tileName {
+    font-size: 12px;
+  }
+}
+@container (min-width: 56px) and (min-height: 48px) {
+  .tileShare {
+    display: block;
+  }
+}
+@container (min-width: 92px) and (min-height: 72px) {
+  .tileName {
+    font-size: 14px;
+  }
+  .tileShare {
+    font-size: 18px;
+    margin-top: 4px;
+  }
+}

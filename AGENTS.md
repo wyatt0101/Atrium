@@ -16,7 +16,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
-## Atrium 项目记忆（2026-12-20）
+## Atrium 项目记忆（2026-12-21）
 
 ### 协作偏好
 
@@ -30,6 +30,19 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Tailscale Serve 提供私有 HTTPS 入口，转发到 `http://127.0.0.1:3000`。生产登录 Cookie 需要 HTTPS。用 `tailscale serve status` 查看实际网址和转发目标。用户反馈已能访问，并在 `tailscale status` 中看到设备直连（`direct`）。
 - 阿里云公网入站仅放行 TCP 22（SSH）和 UDP 41641（帮助 Tailscale 直连）。保持私有访问，无需开放公网 TCP 80、443、3000，也不启用 Funnel。
 - 已确认 PM2 中 `atrium` 为 `online`，systemd 服务 `pm2-root` 已启用，进程列表已保存到 `/root/.pm2/dump.pm2`。用户选择不专门重启服务器做恢复测试。手机和电脑登录后的数据一致性尚未单独确认。
+
+### SSH 与版本更新
+
+- Mac 登录阿里云服务器时，用户目前通过公网 TCP 22 使用 root 密码。用户决定暂时保持现状，暂不切换为密钥登录或仅通过 Tailscale 管理服务器。
+- 服务器从 GitHub 拉取代码使用独立的只读 Deploy Key，仓库地址已从 HTTPS 切换到 `git@github.com:wyatt0101/Atrium.git`。这把密钥只用于服务器访问仓库，与 Mac 登录服务器的凭证分开。
+- 在 Mac 上开发并推送到 `main`。更新前先在服务器的 `/opt/atrium` 核对分支、工作区和当前提交，再用 `git pull --ff-only origin main` 拉取代码。用户已确认完成首次 Finance 部署和数据库结构同步。后续提交 `cb02e47` 已推送，尚未确认服务器运行的版本。
+- 日常更新先运行已有的在线备份脚本，再用 `pm2 stop atrium` 暂停服务。依赖变化时用 `npm ci` 安装锁定版本。表结构变化时才执行 `DATABASE_PATH=/opt/atrium/data/app.db npm run db:push -- --strict --verbose`，核对 SQL 后再确认，遇到可能丢失数据的操作先停下检查。
+- 用 `npm run build` 生成生产构建，成功后用 `pm2 restart atrium` 复用原启动参数。检查 PM2 状态、本机登录页和 Tailscale HTTPS 访问。单纯更新代码无需重新配置 SSH、PM2 自启或 Tailscale。
+
+### 界面偏好
+
+- 新增流水统一在 Finance 中操作。Daily 单日页保留已有消费标记和金额显隐，不添加「记一笔」入口。
+- Moments 按日期倒序，同一天内也按时间倒序。Daily 月历中已有任务在返回和调整窗口时不应播放新增动画。涉及这两个模块的布局或交互改动时，兼顾手机端触控和桌面端，并用独立测试数据验证。
 
 ### 数据备份与下载
 
