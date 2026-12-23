@@ -1,8 +1,6 @@
 // 日期工具：统一用本机时区的 YYYY-MM-DD 字符串表示“哪一天”
 // （这个文件不依赖数据库，客户端组件也可以引用）
 
-export const POMODORO_MINUTES = 25;
-
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function toDateString(d: Date) {
@@ -25,12 +23,6 @@ export function addDays(date: string, days: number) {
   return toDateString(d);
 }
 
-/** 某天 00:00 到次日 00:00 的时间范围（毫秒） */
-export function dayRange(date: string): [number, number] {
-  const start = new Date(`${date}T00:00:00`).getTime();
-  return [start, new Date(`${addDays(date, 1)}T00:00:00`).getTime()];
-}
-
 /** 毫秒 → “1 小时 5 分” / “12 分” / “不到 1 分” */
 export function formatDuration(ms: number) {
   const minutes = Math.floor(ms / 60000);
@@ -38,15 +30,6 @@ export function formatDuration(ms: number) {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return h ? `${h} 小时${m ? ` ${m} 分` : ""}` : `${m} 分`;
-}
-
-/** 毫秒 → “05:07” 或 “1:05:07”，用于计时器显示 */
-export function formatClock(ms: number) {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
@@ -59,11 +42,6 @@ export function formatDateLabel(date: string) {
   if (date === t) return `今天 · ${base}`;
   if (date === addDays(t, -1)) return `昨天 · ${base}`;
   return base;
-}
-
-export function formatTime(d: Date | number) {
-  const x = new Date(d);
-  return `${pad(x.getHours())}:${pad(x.getMinutes())}`;
 }
 
 // ───────── 月份（YYYY-MM） ─────────

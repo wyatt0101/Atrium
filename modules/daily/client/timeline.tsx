@@ -10,7 +10,7 @@ import { ExpenseMarkers } from "./expenses";
 import { cn } from "@/core/ui";
 import { DAY_MINUTES, formatMinutes } from "../date";
 import type { MemoEntry } from "../data";
-import type { DayTask } from "./day-board";
+import type { Task } from "../schema";
 import { MemoMarkers } from "./memo-marker";
 
 export const PX_PER_MIN = 1;
@@ -20,10 +20,9 @@ export const TIMELINE_ID = "timeline";
 
 type Props = {
   finance?: DailyExpenses;
-  tasks: DayTask[]; // 已排进时刻表的任务
+  tasks: Task[]; // 已排进时刻表的任务
   memos: MemoEntry[]; // 这天的随手记，在时间轴上显示成小圆点
   isToday: boolean;
-  activeTaskId: number | null;
   draggingTaskId: number | null;
   preview: { start: number; duration: number } | null;
   innerRef: RefObject<HTMLDivElement | null>;
@@ -33,10 +32,10 @@ type Props = {
 };
 
 /** 重叠的任务块并排显示：计算每个块在第几列、一共几列 */
-function layoutLanes(tasks: DayTask[]) {
+function layoutLanes(tasks: Task[]) {
   const sorted = [...tasks].sort((a, b) => a.scheduledStart! - b.scheduledStart! || b.durationMin - a.durationMin);
   const result = new Map<number, { lane: number; lanes: number }>();
-  let cluster: DayTask[] = [];
+  let cluster: Task[] = [];
   let laneEnds: number[] = [];
   let clusterEnd = -1;
   const flush = () => {
@@ -155,7 +154,7 @@ export function Timeline(props: Props) {
         </div>
 
         {props.finance && <ExpenseMarkers finance={props.finance} pxPerMin={PX_PER_MIN} />}
-        <MemoMarkers memos={memos} pxPerMin={PX_PER_MIN} scrollRef={scrollRef} />
+        <MemoMarkers memos={memos} pxPerMin={PX_PER_MIN} />
 
         {/* 现在 */}
         {nowMin !== null && (
@@ -173,19 +172,17 @@ function Block({
   task,
   lane,
   lanes,
-  activeTaskId,
   draggingTaskId,
   onResize,
   onResizeEnd,
   onUnschedule,
-}: Props & { task: DayTask; lane: number; lanes: number }) {
+}: Props & { task: Task; lane: number; lanes: number }) {
   const { setNodeRef, listeners, attributes } = useDraggable({ id: `block-${task.id}`, data: { taskId: task.id, from: "timeline" } });
   const [resizing, setResizing] = useState(false);
   const start = task.scheduledStart!;
   const height = Math.max(task.durationMin * PX_PER_MIN, 22);
   const compact = height < 44;
   const done = task.status === "done";
-  const active = task.id === activeTaskId;
 
   function startResize(e: ReactPointerEvent) {
     e.stopPropagation();
@@ -221,9 +218,7 @@ function Block({
         "group absolute z-[5] cursor-grab touch-none overflow-hidden rounded-xl border-l-[3px] px-2.5 pointer-coarse:pr-6 text-xs shadow-sm select-none active:cursor-grabbing",
         done
           ? "border-success bg-success/10 text-muted"
-          : active
-            ? "border-primary bg-primary text-primary-foreground shadow-md shadow-primary/30"
-            : "border-primary bg-primary/12 text-foreground hover:bg-primary/18",
+          : "border-primary bg-primary/12 text-foreground hover:bg-primary/18",
         compact ? "flex items-center gap-2" : "py-1.5",
       )}
     >

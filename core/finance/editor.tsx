@@ -9,8 +9,7 @@ import {
   digits,
   kinds,
   money,
-  ONE,
-  parseDecimal,
+  entryAmounts,
   rateAt,
   shanghai,
   type Category,
@@ -237,27 +236,20 @@ export function EntryEditor({
     );
   const transfer = kind === "transfer";
   async function save(form: FormData) {
-    const value = parseDecimal(amount, digits(a.currency));
-    if (!Number.isFinite(value) || value <= 0)
-      throw new Error("请输入大于零的金额，最多 " + digits(a.currency) + " 位小数");
-    if (transfer && !target) throw new Error("转账需要两个不同账户");
-    if (!transfer && !cat) throw new Error("请选择分类");
-    const rate = a.currency === "CNY" ? ONE : parseDecimal(String(form.get("rate")), 6);
-    if (!(rate > 0)) throw new Error("请填写有效汇率，最多 6 位小数");
-    const received =
-      transfer && different ? parseDecimal(String(form.get("received")), digits(target.currency)) : value;
-    if (!(received > 0)) throw new Error("请填写实际到账金额");
-    await request(entry ? "transactions/" + entry.id : "transactions", entry ? "PATCH" : "POST", {
+    const values = entryAmounts({
       kind,
+      account: a,
+      target,
+      categoryId: cat?.id,
+      amount,
+      rate: String(form.get("rate") ?? ""),
+      received: String(form.get("received") ?? ""),
+    });
+    await request(entry ? "transactions/" + entry.id : "transactions", entry ? "PATCH" : "POST", {
+      ...values,
       date,
       time: form.get("time"),
       note: form.get("note"),
-      accountId: a.id,
-      amount: value,
-      rate,
-      toId: target?.id,
-      received,
-      categoryId: cat?.id,
     });
   }
   return (

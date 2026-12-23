@@ -8,6 +8,7 @@ import { Card, cn } from "@/core/ui";
 import { AssetPanel } from "./asset-panel";
 import { Breakdown, ChartSwitch, DailyBars, Heatmap, Trend, heading, type Open } from "./charts";
 import { cumulativeTotals, type Totals, type View } from "./ledger";
+import { QuickEntry } from "./quick-entry";
 import { Rows } from "./statement";
 
 const metrics = [
@@ -186,7 +187,10 @@ export function Dashboard({
 }) {
   return (
     <div className="grid min-w-0 gap-4">
-      <MonthlyMetrics book={book} />
+      <div className="flex min-w-0 flex-col gap-4 lg:flex-col-reverse">
+        {book.accounts.some((a) => !a.archived) && <QuickEntry key={book.month} book={book} />}
+        <MonthlyMetrics book={book} />
+      </div>
       <div className="grid min-w-0 gap-4 xl:grid-cols-[1.45fr_1fr]">
         <DailyBars key={book.month} report={book} open={open} />
         <Breakdown key={"groups" + book.month} report={book} open={open} />

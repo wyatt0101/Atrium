@@ -5,9 +5,23 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { convert, parseDecimal, ONE, validDate, type Account, type Entry } from "@/core/finance/model";
+import { convert, entryAmounts, parseDecimal, ONE, validDate, type Account, type Entry } from "@/core/finance/model";
+import { pressKey } from "./keypad";
 import { allocation, balances, cumulativeTotals, previousTotals, summary, totals } from "./ledger";
 import { treemap } from "./treemap";
+
+test("记一笔数字键保留小数点和末尾零，按币种和汇率限制精度", () => {
+  const type = (keys: string, places = 2) =>
+    [...keys].reduce((value, key) => pressKey(value, key, places), "");
+  assert.equal(type("00023..409"), "23.40");
+  assert.equal(type(".05"), "0.05");
+  assert.equal(type("0000"), "0");
+  assert.equal(pressKey("12.3", "back", 2), "12.");
+  assert.equal(pressKey("", "back", 2), "");
+  assert.equal(pressKey("12.30", "clear", 2), "");
+  assert.equal(type("123.", 0), "123");
+  assert.equal(type("5.1234567", 6), "5.123456");
+});
 
 test("矩形树图按金额分配面积，不重叠且不超出边界", () => {
   for (const values of [
@@ -93,6 +107,21 @@ test("Finance 临时账本集成", async (t) => {
     invest = create(1, "投资", 0, "investment"),
     usd = create(1, "美元", 10000, "bank", "USD");
   const other = create(2, "不可见", 5000);
+  await t.test("快速记账和编辑器校验收支、同币种转账及跨币种到账金额", () => {
+    const fields = { account: bank, amount: "12.30", received: "", rate: "" };
+    assert.throws(() => entryAmounts({ ...fields, kind: "expense" }), /请选择分类/);
+    const expense = entryAmounts({ ...fields, kind: "expense", categoryId: lunch.id });
+    assert.equal(expense.amount, 1230);
+    assert.equal(expense.rate, ONE);
+    const transfer = { ...fields, kind: "transfer" as const };
+    assert.throws(() => entryAmounts({ ...transfer, target: bank }), /不同账户/);
+    assert.equal(entryAmounts({ ...transfer, target: cash }).received, 1230);
+    assert.throws(() => entryAmounts({ ...transfer, target: usd }), /实际到账/);
+    assert.equal(entryAmounts({ ...transfer, target: usd, received: "1.7" }).received, 170);
+    const income = { ...fields, kind: "income" as const, account: usd, categoryId: wage.id };
+    assert.throws(() => entryAmounts(income), /汇率/);
+    assert.equal(entryAmounts({ ...income, rate: "7.123456" }).rate, 7123456);
+  });
   await t.test("账户自动分配图标，编辑颜色不影响类型和币种", () => {
     assert.equal(bank.icon, "💳");
     assert.equal(cash.icon, "💵");
@@ -287,6 +316,52 @@ test("Finance 临时账本集成", async (t) => {
     remove(1, "transactions", expense.id);
     assert.equal(balance(), 100000);
     assert.equal(remove(1, "accounts", a.id), 1);
+  });
+  await t.test("分类排序仅接受本人同级的完整列表，新分类排在末尾，编辑不改变顺序", () => {
+    const children = () => options(1).categories.filter((c) => c.parentId === parent.id);
+    const ids = () => children().map((c) => c.id);
+    const order = ids().reverse();
+    const otherChild = options(2).categories.find((c) => c.parentId)!.id;
+    const reorder = (ids: number[]) => save(1, "category-order", { ids });
+    reorder(order);
+    assert.deepEqual(ids(), order);
+    for (const invalid of [
+      [], order.slice(1), [order[1], ...order.slice(1)], [otherChild, ...order.slice(1)],
+      [wage.id, ...order.slice(1)], [parent.id, ...order.slice(1)],
+    ]) {
+      assert.throws(() => reorder(invalid));
+      assert.deepEqual(ids(), order);
+    }
+    save(1, "categories", { ...lunch, position: 0 }, lunch.id);
+    assert.deepEqual(ids(), order);
+    save(1, "categories", { ...lunch, name: "下午茶" });
+    const added = children().at(-1)!;
+    assert.equal(added.name, "下午茶");
+    assert.throws(() => reorder(order));
+    assert.equal(remove(1, "categories", added.id), 1);
+    assert.deepEqual(ids(), order);
+  });
+  await t.test("删除子分类保留各月流水、余额和一级分类统计，拒绝跨用户或删除一级分类", () => {
+    save(1, "categories", { ...lunch, name: "工作餐" });
+    const child = options(1).categories.find((c) => c.name === "工作餐")!;
+    const rows = [post({ categoryId: child.id }), post({ categoryId: child.id, date: "2023-03-05" })];
+    const before = ledger(1);
+    const balance = total();
+    assert.equal(remove(2, "categories", child.id), 0);
+    assert.throws(() => remove(1, "categories", parent.id));
+    assert.deepEqual(ledger(1).entries, before.entries);
+    assert.equal(remove(1, "categories", child.id), 1);
+    const after = ledger(1);
+    assert(!after.categories.some((c) => c.id === child.id));
+    assert.deepEqual(after.entries, before.entries.map((e) =>
+      e.categoryId === child.id ? { ...e, categoryId: parent.id } : e
+    ));
+    assert.equal(total(), balance);
+    for (const row of rows) {
+      const month = row.date.slice(0, 7);
+      assert.deepEqual(summary(after, month, "2024-09-01").groups, summary(before, month, "2024-09-01").groups);
+      remove(1, "transactions", row.id);
+    }
   });
   await t.test("归档不抹掉历史，阻止归档和跨用户分类用于新账单", () => {
     const oldTotal = total();

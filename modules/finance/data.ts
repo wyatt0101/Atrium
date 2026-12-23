@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lt, lte, sql } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import {
   accountTypes,
@@ -228,6 +228,29 @@ function saveAccount(uid: number, b: Fields, id?: number) {
         .returning()
         .get();
 }
+function siblings(uid: number, kind: Category["kind"], parentId: number | null) {
+  return and(
+    eq(categories.userId, uid),
+    eq(categories.kind, kind),
+    parentId === null ? isNull(categories.parentId) : eq(categories.parentId, parentId)
+  );
+}
+
+function reorderCategories(uid: number, ids: unknown) {
+  check(Array.isArray(ids) && ids.length > 0);
+  const first = category(uid, int(ids[0]));
+  const rows = db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(siblings(uid, first.kind, first.parentId))
+    .all();
+  const expected = new Set(rows.map((row) => row.id));
+  check(ids.length === rows.length && ids.every((id) => expected.delete(id)), "分类有变化，请刷新后再排序");
+  ids.forEach((id, position) => {
+    db.update(categories).set({ position }).where(ownedCategory(uid, id)).run();
+  });
+}
+
 function saveCategory(uid: number, b: Fields, id?: number) {
   const kind = b.kind;
   check(kind === "income" || kind === "expense");
@@ -241,14 +264,18 @@ function saveCategory(uid: number, b: Fields, id?: number) {
     const p = category(uid, parentId);
     check(!p.parentId && p.kind === kind && (!p.archived || id), "请选择同类型的一级分类");
   }
-  const values: Omit<Category, "id"> = { ...style, parentId, kind, position: int(b.position, 0, 9999) };
-  return id
-    ? db.update(categories).set(values).where(ownedCategory(uid, id)).returning().get()
-    : db
-        .insert(categories)
-        .values({ userId: uid, ...values })
-        .returning()
-        .get();
+  if (id) return db.update(categories).set(style).where(ownedCategory(uid, id)).returning().get();
+  const last = db
+    .select({ position: categories.position })
+    .from(categories)
+    .where(siblings(uid, kind, parentId))
+    .orderBy(desc(categories.position))
+    .get();
+  return db
+    .insert(categories)
+    .values({ userId: uid, ...style, parentId, kind, position: (last?.position ?? -1) + 1 })
+    .returning()
+    .get();
 }
 function saveEntry(uid: number, b: Fields, id?: number) {
   const old = id ? db.select().from(transactions).where(ownedEntry(uid, id)).get() : null;
@@ -328,7 +355,6 @@ function reconcileBalance(uid: number, b: Fields) {
       icon: "⚖️",
       color: "#64748b",
       archived: false,
-      position: 9999,
     });
   return saveEntry(uid, {
     kind,
@@ -352,7 +378,9 @@ export function save(uid: number, resource: string, b: Fields, id?: number) {
         return saveEntry(uid, b, id);
     }
     check(!id, "不支持此操作");
-    if (resource === "settings") {
+    if (resource === "category-order") {
+      reorderCategories(uid, b.ids);
+    } else if (resource === "settings") {
       check(typeof b.hidden === "boolean");
       initialize(uid);
       db.update(settings).set({ hidden: b.hidden }).where(eq(settings.userId, uid)).run();
@@ -367,13 +395,30 @@ export function save(uid: number, resource: string, b: Fields, id?: number) {
       const value = int(b.value, 0, 1e10);
       db.insert(valuations)
         .values({ userId: uid, accountId: a.id, date, value })
-        .onConflictDoUpdate({ target: [valuations.userId, valuations.accountId, valuations.date], set: { value } })
+        .onConflictDoUpdate({
+          target: [valuations.userId, valuations.accountId, valuations.date],
+          set: { value },
+        })
         .run();
     } else throw new Invalid("未知资源");
     return { ok: true };
   });
 }
 export function remove(uid: number, resource: string, id: number) {
+  if (resource === "categories")
+    return db.transaction(() => {
+      const child = db.select().from(categories).where(ownedCategory(uid, id)).get();
+      if (!child) return 0;
+      check(child.parentId !== null, "一级分类只能归档");
+      const parent = category(uid, child.parentId);
+      check(parent.kind === child.kind && parent.parentId === null, "一级分类无效");
+      // 先把所有月份的流水归回一级分类，再删除子分类。任一步失败都回滚。
+      db.update(transactions)
+        .set({ categoryId: parent.id })
+        .where(and(eq(transactions.userId, uid), eq(transactions.categoryId, id)))
+        .run();
+      return db.delete(categories).where(ownedCategory(uid, id)).run().changes;
+    });
   if (resource === "accounts")
     return db.transaction(() => {
       if (!db.select().from(accounts).where(ownedAccount(uid, id)).get()) return 0;

@@ -92,10 +92,10 @@ export function Finance({ initialTab: tab }: { initialTab: string }) {
     <MotionConfig reducedMotion="user">
       <div className={cn(styles.finance, "mx-auto min-w-0 max-w-[1440px] space-y-4 sm:space-y-5")}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-semibold tracking-tight">Finance</h1>
+          <h1 className="text-3xl font-semibold tracking-tight max-[360px]:text-2xl">Finance</h1>
           <div className="contents sm:flex sm:items-center sm:gap-3">
             {monthly && (
-              <div className="flex items-center gap-3 max-sm:order-last max-sm:w-full">
+              <div className={cn("flex items-center gap-3", tab !== "overview" && "max-sm:order-last max-sm:w-full")}>
                 {month !== current && (
                   <Button
                     variant="ghost"
@@ -140,7 +140,7 @@ export function Finance({ initialTab: tab }: { initialTab: string }) {
                 </div>
               </div>
             )}
-            {active && date <= today && (
+            {tab !== "overview" && active && date <= today && (
               <Button
                 className="h-10 px-4 shadow-card sm:h-11 sm:px-5"
                 onClick={() => add(filter.date ?? (monthly && month !== current ? monthEnd(month) : today))}

@@ -6,16 +6,14 @@ import {
   createTask,
   deleteMemo,
   deleteTask,
-  getActiveTimer,
   getDaySummary,
   getMonthSummary,
   listDayTasks,
   listInbox,
   listMemos,
   type MemoCursor,
+  type MemoPatch,
   saveReflection,
-  startTimer,
-  stopTimer,
   updateMemo,
   updateTask,
   type TaskPatch,
@@ -57,11 +55,13 @@ const GET: ModuleApiHandler = (req, { slug, user }) => {
       if (!isDateString(date)) return bad("date 格式应为 YYYY-MM-DD");
       return Response.json(listDayTasks(user.id, date));
     }
-    case "timer":
-      return Response.json(getActiveTimer(user.id));
     case "memos":
       // ?q=关键词 搜索；?before=YYYY-MM-DD_分钟_id 加载更早的一页
-      return Response.json(listMemos(user.id, { q: params.get("q")?.trim() || undefined, before: parseCursor(params.get("before")) }));
+      return Response.json(listMemos(user.id, {
+        q: params.get("q")?.trim() || undefined,
+        before: parseCursor(params.get("before")),
+        favorites: params.get("favorites") === "1",
+      }));
     case "calendar": {
       // GET /api/m/daily/calendar/<YYYY-MM> → 日历网格里每天的统计
       const month = slug[1];
@@ -88,21 +88,6 @@ const POST: ModuleApiHandler = async (req, { slug, user }) => {
       const plannedDate = body.plannedDate ?? null;
       if (plannedDate !== null && !isDateString(plannedDate)) return bad("plannedDate 格式应为 YYYY-MM-DD");
       return Response.json(createTask(user.id, title, plannedDate), { status: 201 });
-    }
-    case "timer": {
-      if (slug[1] === "stop") {
-        stopTimer(user.id);
-        return Response.json(null);
-      }
-      if (slug[1] === "start") {
-        // body: { taskId, mode: "stopwatch" | "pomodoro" }
-        const taskId = typeof body.taskId === "number" ? body.taskId : null;
-        const mode = body.mode === "pomodoro" ? "pomodoro" : "stopwatch";
-        const task = taskId ? listDayTasks(user.id, today()).concat(listInbox(user.id)).find((t) => t.id === taskId) : null;
-        if (!task) return bad("任务不存在或已完成");
-        return Response.json(startTimer(user.id, task.id, mode));
-      }
-      return notFound();
     }
     case "memos": {
       // body: { content, date?: "YYYY-MM-DD", minute?: 0~1439 }，不传就是此刻
@@ -154,8 +139,11 @@ const PATCH: ModuleApiHandler = async (req, { slug, user }) => {
       return task ? Response.json(task) : notFound();
     }
     case "memos": {
-      // body 可包含：content、minute
-      const patch: { content?: string; minute?: number } = {};
+      const patch: MemoPatch = {};
+      if ("favorite" in body) {
+        if (typeof body.favorite !== "boolean") return bad("收藏状态必须是布尔值");
+        patch.favorite = body.favorite;
+      }
       if ("content" in body) {
         patch.content = text(body.content);
         if (!patch.content) return bad("content 不能为空");

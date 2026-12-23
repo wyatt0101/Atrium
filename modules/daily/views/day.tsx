@@ -1,19 +1,15 @@
 // 某一天：左边 2/3 是任务方块（待安排 / 已安排 / 已完成）；右边 1/3 是时刻表（随手记显示成时间轴上的小圆点）
-// 「添加任务」后面是随手记按钮（快捷键 M）
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { ViewTransition } from "react";
 import { BackToCalendar } from "../client/back-to-calendar";
 import { DayBoard } from "../client/day-board";
-import { TimerPanel } from "../client/timer";
-import { getActiveTimer, listDayTasks, listMemosOfDay, timeSpentByTask } from "../data";
+import { listDayTasks, listMemosOfDay } from "../data";
 import { addDays, formatDateLabel, today } from "../date";
 
 export function DayView({ userId, date }: { userId: number; date: string }) {
   const isToday = date === today();
-  const spent = timeSpentByTask(userId, date);
-  const tasks = listDayTasks(userId, date).map((t) => ({ ...t, spentMs: spent.get(t.id) ?? 0 }));
-  const timer = getActiveTimer(userId);
+  const tasks = listDayTasks(userId, date);
   const memos = listMemosOfDay(userId, date);
 
   const navBtn = "flex size-9 items-center justify-center rounded-xl text-muted transition hover:bg-surface-2 hover:text-foreground";
@@ -45,15 +41,7 @@ export function DayView({ userId, date }: { userId: number; date: string }) {
       </div>
       </ViewTransition>
 
-      {timer && (
-        <div className="rounded-2xl bg-gradient-to-r from-primary to-[color-mix(in_oklab,var(--primary),#ec4899_45%)] p-[1.5px] shadow-pop">
-          <div className="rounded-[calc(1rem-1.5px)] bg-surface px-5 py-4">
-            <TimerPanel timer={timer} />
-          </div>
-        </div>
-      )}
-
-      <DayBoard key={date} date={date} tasks={tasks} memos={memos} activeTaskId={timer?.taskId ?? null} />
+      <DayBoard key={date} date={date} tasks={tasks} memos={memos} />
     </div>
     </ViewTransition>
   );

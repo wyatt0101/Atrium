@@ -15,7 +15,7 @@ import {
   type DragMoveEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { ArrowRight, Check, ChevronDown, CircleCheck, Clock, Ellipsis, GripVertical, Inbox, ListTodo, Play, Timer, Trash2 } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, CircleCheck, Clock, Ellipsis, GripVertical, Inbox, ListTodo, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -27,11 +27,8 @@ import type { MemoEntry } from "../data";
 import type { Task } from "../schema";
 import { callApi } from "./api";
 import { goBackToCalendar } from "./back-to-calendar";
-import { MemoDock } from "./memo-dock";
 import { AddTaskForm } from "./tasks";
 import { PX_PER_MIN, snap, Timeline, TIMELINE_ID } from "./timeline";
-
-export type DayTask = Task & { spentMs: number };
 
 const LIST_ID = "task-list";
 type Tone = "todo" | "scheduled" | "done";
@@ -50,12 +47,10 @@ export function DayBoard({
   date,
   tasks: serverTasks,
   memos,
-  activeTaskId,
 }: {
   date: string;
-  tasks: DayTask[];
+  tasks: Task[];
   memos: MemoEntry[];
-  activeTaskId: number | null;
 }) {
   const router = useRouter();
   const dndId = useId(); // 固定 id，避免 hydration 报错
@@ -98,11 +93,6 @@ export function DayBoard({
   const actions: TileActions = {
     schedule: (t, scheduledStart) => update(t.id, { plannedDate: date, scheduledStart }),
     toggle: (t) => (t.status === "done" ? update(t.id, { status: "todo" }) : markDone(t)),
-    start: (t, mode) => {
-      if (mode === "pomodoro" && "Notification" in window && Notification.permission === "default") void Notification.requestPermission();
-      act(() => callApi("/timer/start", "POST", { taskId: t.id, mode }));
-    },
-    stop: () => act(() => callApi("/timer/stop", "POST")),
     tomorrow: (t) => {
       setTasks((list) => list.filter((x) => x.id !== t.id));
       act(() => callApi(`/tasks/${t.id}`, "PATCH", { plannedDate: addDays(date > today() ? date : today(), 1) }));
@@ -112,7 +102,7 @@ export function DayBoard({
       act(() => callApi(`/tasks/${t.id}`, "PATCH", { plannedDate: null }));
     },
     remove: (t) => {
-      if (!confirm(`删除「${t.title}」？计时记录也会一起删除。`)) return;
+      if (!confirm(`删除「${t.title}」？`)) return;
       setTasks((list) => list.filter((x) => x.id !== t.id));
       act(() => callApi(`/tasks/${t.id}`, "DELETE"));
     },
@@ -208,22 +198,19 @@ export function DayBoard({
   const done = tasks.filter((t) => t.status === "done");
   const dragging = drag ? tasks.find((t) => t.id === drag.taskId) : undefined;
   const plannedMin = onTimeline.reduce((a, t) => a + t.durationMin, 0);
-  const focusMs = tasks.reduce((a, t) => a + t.spentMs, 0);
 
   return (
     <DndContext id={dndId} sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={endDrag}>
       <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-4 sm:space-y-6 lg:col-span-2">
-          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3">
             <Stat label="完成" value={`${done.length}/${tasks.length}`} progress={tasks.length ? done.length / tasks.length : 0} />
             <Stat label="已排时间" value={formatDuration(plannedMin * 60_000)} />
-            <Stat label="专注" value={formatDuration(focusMs)} />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="relative flex w-full items-center gap-2 lg:w-auto">
               <AddTaskForm plannedDate={date} hotkey="n" placeholder={isToday ? "今天要做什么？回车添加，可以连续输入" : `给 ${formatDateLabel(date)} 加个任务`} />
-              <MemoDock date={date} isToday={isToday} />
               <button
                 type="button"
                 aria-label="跳到时刻表"
@@ -237,9 +224,9 @@ export function DayBoard({
           </div>
 
           <TaskZone>
-            <Group tone="todo" title="待安排" tasks={unscheduled} empty="没有待安排的任务，点上面的「添加任务」" dropHint={dropRule("todo", dragging)} {...{ date, activeTaskId, drag, actions }} />
-            <Group tone="scheduled" title="已安排" tasks={scheduled} empty="把任务拖进时刻表，它就会出现在这里" dropHint={dropRule("scheduled", dragging)} {...{ date, activeTaskId, drag, actions }} />
-            <Group tone="done" title="已完成" tasks={done} empty="把任务拖到这里，或点任务左上角的圆圈" collapsible dropHint={dropRule("done", dragging)} {...{ date, activeTaskId, drag, actions }} />
+            <Group tone="todo" title="待安排" tasks={unscheduled} empty="没有待安排的任务，点上面的「添加任务」" dropHint={dropRule("todo", dragging)} {...{ date, drag, actions }} />
+            <Group tone="scheduled" title="已安排" tasks={scheduled} empty="把任务拖进时刻表，它就会出现在这里" dropHint={dropRule("scheduled", dragging)} {...{ date, drag, actions }} />
+            <Group tone="done" title="已完成" tasks={done} empty="把任务拖到这里，或点任务左上角的圆圈" collapsible dropHint={dropRule("done", dragging)} {...{ date, drag, actions }} />
           </TaskZone>
         </div>
 
@@ -249,7 +236,6 @@ export function DayBoard({
             memos={memos}
             finance={finance}
             isToday={isToday}
-            activeTaskId={activeTaskId}
             draggingTaskId={drag?.from === "timeline" ? drag.taskId : null}
             preview={preview}
             innerRef={innerRef}
@@ -270,7 +256,7 @@ export function DayBoard({
                 <p className="opacity-80">{preview ? `${formatMinutes(preview.start)} – ${formatMinutes(preview.start + preview.duration)}` : "松开移出时刻表"}</p>
               </div>
             ) : (
-              <TileView task={dragging} date={date} active={false} overlay />
+              <TileView task={dragging} date={date} overlay />
             )}
           </motion.div>
         )}
@@ -304,13 +290,11 @@ function TaskZone({ children }: { children: ReactNode }) {
 }
 
 type TileActions = {
-  schedule: (t: DayTask, start: number | null) => void;
-  toggle: (t: DayTask) => void;
-  start: (t: DayTask, mode: "stopwatch" | "pomodoro") => void;
-  stop: () => void;
-  tomorrow: (t: DayTask) => void;
-  toInbox: (t: DayTask) => void;
-  remove: (t: DayTask) => void;
+  schedule: (t: Task, start: number | null) => void;
+  toggle: (t: Task) => void;
+  tomorrow: (t: Task) => void;
+  toInbox: (t: Task) => void;
+  remove: (t: Task) => void;
 };
 
 const TONES = {
@@ -348,7 +332,6 @@ function Group({
   collapsible,
   dropHint,
   date,
-  activeTaskId,
   drag,
   actions,
 }: {
@@ -356,11 +339,10 @@ function Group({
   /** 正在拖的任务能放进这个分组时，松手后会发生什么；null 表示不能放 */
   dropHint: string | null;
   title: string;
-  tasks: DayTask[];
+  tasks: Task[];
   empty: string;
   collapsible?: boolean;
   date: string;
-  activeTaskId: number | null;
   drag: DragState;
   actions: TileActions;
 }) {
@@ -427,7 +409,7 @@ function Group({
                         exit={{ opacity: 0, scale: 0.85 }}
                         transition={{ type: "spring", stiffness: 500, damping: 36 }}
                       >
-                        <DraggableTile task={x} date={date} active={x.id === activeTaskId} hidden={drag?.from === "list" && drag.taskId === x.id} actions={actions} />
+                        <DraggableTile task={x} date={date} hidden={drag?.from === "list" && drag.taskId === x.id} actions={actions} />
                       </motion.li>
                     ))}
                   </AnimatePresence>
@@ -441,17 +423,17 @@ function Group({
   );
 }
 
-function DraggableTile({ task, date, active, hidden, actions }: { task: DayTask; date: string; active: boolean; hidden: boolean; actions: TileActions }) {
+function DraggableTile({ task, date, hidden, actions }: { task: Task; date: string; hidden: boolean; actions: TileActions }) {
   const { setNodeRef, listeners, attributes } = useDraggable({ id: `task-${task.id}`, data: { taskId: task.id, from: "list" } });
   return (
     <div ref={setNodeRef} {...listeners} {...attributes} className={cn("h-full outline-none", hidden && "opacity-30")}>
-      <TileView task={task} date={date} active={active} actions={actions} />
+      <TileView task={task} date={date} actions={actions} />
     </div>
   );
 }
 
 /** 任务方块 */
-function TileView({ task, date, active, actions, overlay }: { task: DayTask; date: string; active: boolean; actions?: TileActions; overlay?: boolean }) {
+function TileView({ task, date, actions, overlay }: { task: Task; date: string; actions?: TileActions; overlay?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const done = task.status === "done";
   const carried = !done && task.plannedDate !== null && task.plannedDate < date;
@@ -462,7 +444,6 @@ function TileView({ task, date, active, actions, overlay }: { task: DayTask; dat
       className={cn(
         "group relative flex min-w-0 flex-col rounded-2xl border p-2.5 lg:aspect-[4/3] lg:min-h-28 lg:p-3 transition select-none",
         done ? "cursor-grab border-border/60 bg-surface-2/60 active:cursor-grabbing" : "cursor-grab border-border bg-surface hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-pop active:cursor-grabbing",
-        active && "border-primary bg-primary/5 ring-2 ring-primary/30",
         overlay && "rotate-0 border-primary/50 shadow-pop",
       )}
     >
@@ -503,12 +484,6 @@ function TileView({ task, date, active, actions, overlay }: { task: DayTask; dat
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 pl-8 text-[11px] lg:mt-auto lg:pt-2 lg:pl-0">
-        {active && (
-          <span className="flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 font-medium text-primary-foreground">
-            <span className="size-1.5 animate-pulse rounded-full bg-white" />
-            计时中
-          </span>
-        )}
         {onTimeline && (
           <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-primary tabular-nums">
             <Clock className="size-3" />
@@ -516,8 +491,7 @@ function TileView({ task, date, active, actions, overlay }: { task: DayTask; dat
           </span>
         )}
         {carried && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-amber-700 dark:text-amber-300">顺延</span>}
-        {task.spentMs >= 60_000 && <span className="text-muted">已用 {formatDuration(task.spentMs)}</span>}
-        {!onTimeline && !done && !active && <span className="text-muted">{task.durationMin} 分</span>}
+        {!onTimeline && !done && <span className="text-muted">{task.durationMin} 分</span>}
       </div>
 
       {/* 小屏上可直接选时间，不需要把任务拖到屏幕下方。 */}
@@ -559,20 +533,6 @@ function TileView({ task, date, active, actions, overlay }: { task: DayTask; dat
             expanded ? "flex" : "hidden",
           )}
         >
-          {active ? (
-            <TileBtn title="停止计时" onClick={actions.stop} className="text-primary">
-              <span className="block size-3 rounded-[3px] bg-current" />
-            </TileBtn>
-          ) : (
-            <>
-              <TileBtn title="开始计时" onClick={() => actions.start(task, "stopwatch")}>
-                <Play className="size-3.5" />
-              </TileBtn>
-              <TileBtn title="番茄钟 25 分钟" onClick={() => actions.start(task, "pomodoro")}>
-                <Timer className="size-3.5" />
-              </TileBtn>
-            </>
-          )}
           <TileBtn title="移到明天" onClick={() => actions.tomorrow(task)}>
             <ArrowRight className="size-3.5" />
           </TileBtn>

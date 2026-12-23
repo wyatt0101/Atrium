@@ -2,10 +2,8 @@
 // 规则：每个函数第一个参数都是 userId，所有查询都带上 user_id 条件。
 import { and, asc, desc, eq, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/core/db/client";
-import { addDays, dayRange, monthGrid, POMODORO_MINUTES, toDateString, today } from "./date";
-import { dailyMemos, dailyReviews, dailyTasks, dailyTimeEntries, type Memo, type Task } from "./schema";
-
-const POMODORO_MS = POMODORO_MINUTES * 60 * 1000;
+import { monthGrid, today } from "./date";
+import { dailyMemos, dailyReviews, dailyTasks, type Memo, type Task } from "./schema";
 
 // ───────────────────────── 任务 ─────────────────────────
 
@@ -76,9 +74,6 @@ export function updateTask(userId: number, id: number, patch: TaskPatch): Task |
       values.doneAt = new Date();
       // 从任务池直接完成的任务，记到今天
       if (task.plannedDate === null && patch.plannedDate === undefined) values.plannedDate = today();
-      // 完成时如果正在给它计时，顺便停掉
-      const active = getActiveTimer(userId);
-      if (active?.taskId === id) stopTimer(userId);
     } else {
       values.doneAt = null;
     }
@@ -98,91 +93,6 @@ export function deleteTask(userId: number, id: number) {
     .where(and(eq(dailyTasks.userId, userId), eq(dailyTasks.id, id)))
     .run();
   return res.changes > 0;
-}
-
-// ───────────────────────── 计时 ─────────────────────────
-
-/** 番茄钟到点后，结束时间按 开始 + 25 分钟 记，即使页面当时没开着 */
-function closeExpiredPomodoro(userId: number) {
-  const cutoff = new Date(Date.now() - POMODORO_MS);
-  db.update(dailyTimeEntries)
-    .set({ endedAt: sql`${dailyTimeEntries.startedAt} + ${POMODORO_MS}` })
-    .where(
-      and(
-        eq(dailyTimeEntries.userId, userId),
-        isNull(dailyTimeEntries.endedAt),
-        eq(dailyTimeEntries.mode, "pomodoro"),
-        lte(dailyTimeEntries.startedAt, cutoff),
-      ),
-    )
-    .run();
-}
-
-export type ActiveTimer = {
-  id: number;
-  taskId: number;
-  taskTitle: string;
-  mode: "stopwatch" | "pomodoro";
-  startedAt: number; // 毫秒时间戳，方便传给客户端
-};
-
-export function getActiveTimer(userId: number): ActiveTimer | null {
-  closeExpiredPomodoro(userId);
-  const row = db
-    .select({
-      id: dailyTimeEntries.id,
-      taskId: dailyTimeEntries.taskId,
-      taskTitle: dailyTasks.title,
-      mode: dailyTimeEntries.mode,
-      startedAt: dailyTimeEntries.startedAt,
-    })
-    .from(dailyTimeEntries)
-    .innerJoin(dailyTasks, eq(dailyTasks.id, dailyTimeEntries.taskId))
-    .where(and(eq(dailyTimeEntries.userId, userId), isNull(dailyTimeEntries.endedAt)))
-    .get();
-  return row ? { ...row, startedAt: row.startedAt.getTime() } : null;
-}
-
-export function stopTimer(userId: number) {
-  closeExpiredPomodoro(userId);
-  db.update(dailyTimeEntries)
-    .set({ endedAt: new Date() })
-    .where(and(eq(dailyTimeEntries.userId, userId), isNull(dailyTimeEntries.endedAt)))
-    .run();
-}
-
-/** 开始计时（会先停掉正在进行的计时，保证同一时间只有一个） */
-export function startTimer(userId: number, taskId: number, mode: "stopwatch" | "pomodoro") {
-  return db.transaction(() => {
-    stopTimer(userId);
-    db.insert(dailyTimeEntries).values({ userId, taskId, mode, startedAt: new Date() }).run();
-    return getActiveTimer(userId);
-  });
-}
-
-/** 某天每个任务花的时间（毫秒）。跨天的计时只算落在这天的部分。 */
-export function timeSpentByTask(userId: number, date: string) {
-  const [start, end] = dayRange(date);
-  const now = Date.now();
-  const rows = db
-    .select()
-    .from(dailyTimeEntries)
-    .where(
-      and(
-        eq(dailyTimeEntries.userId, userId),
-        lt(dailyTimeEntries.startedAt, new Date(end)),
-        or(isNull(dailyTimeEntries.endedAt), gte(dailyTimeEntries.endedAt, new Date(start))),
-      ),
-    )
-    .all();
-  const byTask = new Map<number, number>();
-  for (const r of rows) {
-    let stopAt = r.endedAt?.getTime() ?? now;
-    if (!r.endedAt && r.mode === "pomodoro") stopAt = Math.min(stopAt, r.startedAt.getTime() + POMODORO_MS);
-    const ms = Math.min(stopAt, end) - Math.max(r.startedAt.getTime(), start);
-    if (ms > 0) byTask.set(r.taskId, (byTask.get(r.taskId) ?? 0) + ms);
-  }
-  return byTask;
 }
 
 // ───────────────────────── 随手记 ─────────────────────────
@@ -209,9 +119,10 @@ function backfillMemoMinutes(userId: number) {
 }
 
 /** 时间线：按记录时间倒序；before 是上一页最后一条的位置；q 为关键词搜索 */
-export function listMemos(userId: number, opts: { q?: string; before?: MemoCursor; limit?: number } = {}): MemoEntry[] {
+export function listMemos(userId: number, opts: { q?: string; before?: MemoCursor; limit?: number; favorites?: boolean } = {}): MemoEntry[] {
   backfillMemoMinutes(userId);
   const conds = [eq(dailyMemos.userId, userId)];
+  if (opts.favorites) conds.push(eq(dailyMemos.favorite, true));
   const b = opts.before;
   if (b) {
     conds.push(
@@ -251,11 +162,15 @@ export function listMemosOfDay(userId: number, date: string): MemoEntry[] {
 /** 总条数、记录过的天数（总览页顶部显示） */
 export function memoStats(userId: number) {
   const row = db
-    .select({ count: sql<number>`count(*)`, days: sql<number>`count(distinct ${dailyMemos.date})` })
+    .select({
+      count: sql<number>`count(*)`,
+      days: sql<number>`count(distinct ${dailyMemos.date})`,
+      favorites: sql<number>`count(*) filter (where ${dailyMemos.favorite} = 1)`,
+    })
     .from(dailyMemos)
     .where(eq(dailyMemos.userId, userId))
     .get();
-  return { count: row?.count ?? 0, days: row?.days ?? 0 };
+  return row ?? { count: 0, days: 0, favorites: 0 };
 }
 
 /** 新建随手记：不传日期/时间就是“此刻” */
@@ -269,7 +184,9 @@ export function createMemo(userId: number, input: { content: string; date?: stri
   return toEntry(row);
 }
 
-export function updateMemo(userId: number, id: number, patch: { content?: string; minute?: number }): MemoEntry | undefined {
+export type MemoPatch = Partial<Pick<MemoEntry, "content" | "minute" | "favorite">>;
+
+export function updateMemo(userId: number, id: number, patch: MemoPatch): MemoEntry | undefined {
   const row = db
     .update(dailyMemos)
     .set({ ...patch, updatedAt: new Date() })
@@ -308,16 +225,13 @@ export function saveReflection(userId: number, date: string, reflection: string)
     .run();
 }
 
-/** 一天的汇总：完成的任务（含用时）、未完成任务、专注总时长、随手记、复盘 */
+/** 一天的汇总：完成的任务、未完成任务、随手记、复盘 */
 export function getDaySummary(userId: number, date: string) {
   const tasks = listDayTasks(userId, date);
-  const spent = timeSpentByTask(userId, date);
-  const withTime = tasks.map((t) => ({ ...t, spentMs: spent.get(t.id) ?? 0 }));
   return {
     date,
-    done: withTime.filter((t) => t.status === "done"),
-    unfinished: withTime.filter((t) => t.status === "todo"),
-    focusMs: [...spent.values()].reduce((a, b) => a + b, 0),
+    done: tasks.filter((t) => t.status === "done"),
+    unfinished: tasks.filter((t) => t.status === "todo"),
     memos: listMemosOfDay(userId, date),
     reflection: getReflection(userId, date),
   };
@@ -326,17 +240,15 @@ export function getDaySummary(userId: number, date: string) {
 // ───────────────────────── 日历（月视图） ─────────────────────────
 
 export type CalendarTask = { id: number; title: string; status: "todo" | "done"; scheduledStart: number | null };
-export type DayStat = { focusMs: number; tasks: CalendarTask[] };
+export type DayStat = { tasks: CalendarTask[] };
 
-/** 日历网格（含前后月份补齐的日期）里每一天的任务和专注时长 */
+/** 日历网格（含前后月份补齐的日期）里每一天的任务 */
 export function getMonthSummary(userId: number, month: string): Record<string, DayStat> {
   const grid = monthGrid(month);
   const first = grid[0];
   const last = grid[grid.length - 1];
-  const [rangeStart] = dayRange(first);
-  const [, rangeEnd] = dayRange(last);
   const stats: Record<string, DayStat> = {};
-  const stat = (d: string) => (stats[d] ??= { focusMs: 0, tasks: [] });
+  const stat = (d: string) => (stats[d] ??= { tasks: [] });
 
   const tasks = db
     .select({ id: dailyTasks.id, title: dailyTasks.title, status: dailyTasks.status, scheduledStart: dailyTasks.scheduledStart, plannedDate: dailyTasks.plannedDate })
@@ -345,32 +257,6 @@ export function getMonthSummary(userId: number, month: string): Record<string, D
     .orderBy(asc(sql`coalesce(${dailyTasks.scheduledStart}, 100000)`), asc(dailyTasks.id))
     .all();
   for (const { plannedDate, ...t } of tasks) stat(plannedDate!).tasks.push(t);
-
-  // 专注时长：跨天的计时拆到各自那天
-  const now = Date.now();
-  const entries = db
-    .select()
-    .from(dailyTimeEntries)
-    .where(
-      and(
-        eq(dailyTimeEntries.userId, userId),
-        lt(dailyTimeEntries.startedAt, new Date(rangeEnd)),
-        or(isNull(dailyTimeEntries.endedAt), gte(dailyTimeEntries.endedAt, new Date(rangeStart))),
-      ),
-    )
-    .all();
-  for (const e of entries) {
-    let end = e.endedAt?.getTime() ?? now;
-    if (!e.endedAt && e.mode === "pomodoro") end = Math.min(end, e.startedAt.getTime() + POMODORO_MS);
-    let day = toDateString(e.startedAt);
-    while (day <= last) {
-      const [ds, de] = dayRange(day);
-      if (ds >= end) break;
-      const ms = Math.min(end, de) - Math.max(e.startedAt.getTime(), ds);
-      if (ms > 0 && day >= first) stat(day).focusMs += ms;
-      day = addDays(day, 1);
-    }
-  }
 
   return stats;
 }

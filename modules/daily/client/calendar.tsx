@@ -19,19 +19,15 @@ import { CalendarDays, Check, ChevronLeft, ChevronRight, GripVertical, Inbox, Mi
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, ViewTransition, type ReactNode } from "react";
-import { useFinance } from "@/core/finance/client";
-import { brief, Visibility } from "@/core/finance/editor";
-import type { DailyExpenses } from "@/core/finance/model";
 import { Button, cn } from "@/core/ui";
 import type { CalendarTask, DayStat } from "../data";
-import { addMonths, formatDuration, formatMinutes, monthGrid, monthOf } from "../date";
+import { addMonths, formatMinutes, monthGrid, monthOf } from "../date";
 import { callApi } from "./api";
 import { saveCalendarOrigin } from "./back-to-calendar";
 import { armMorph } from "./morph";
 import { QuickAdd } from "./quick-add";
 
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
-const FULL_FOCUS_MS = 6 * 3600_000; // 专注满 6 小时时颜色最深
 const ROW_PX = 20; // 方块里每行任务的高度（和 TaskRow 的 h-5 对应）
 const ROW_GAP_PX = 1;
 const POOL_ID = "pool";
@@ -158,7 +154,7 @@ export function MonthCalendar({
       const next = { ...c };
       for (const m of Object.keys(next)) {
         if (!monthGrid(m).includes(date)) continue;
-        const day = next[m][date] ?? { focusMs: 0, tasks: [] };
+        const day = next[m][date] ?? { tasks: [] };
         next[m] = { ...next[m], [date]: { ...day, tasks: fn(day.tasks) } };
       }
       return next;
@@ -248,12 +244,11 @@ export function MonthCalendar({
 
   const stats = cache[month];
   const days = monthGrid(month);
-  const { data: finance } = useFinance<DailyExpenses>("daily?from=" + days[0] + "&to=" + days.at(-1));
   const [y, m] = month.split("-").map(Number);
   const inMonth = Object.entries(stats ?? {}).filter(([d]) => monthOf(d) === month).map(([, s]) => s);
   const sum = inMonth.reduce(
-    (a, s) => ({ done: a.done + s.tasks.filter((t) => t.status === "done").length, total: a.total + s.tasks.length, focus: a.focus + s.focusMs }),
-    { done: 0, total: 0, focus: 0 },
+    (a, s) => ({ done: a.done + s.tasks.filter((t) => t.status === "done").length, total: a.total + s.tasks.length }),
+    { done: 0, total: 0 },
   );
 
   return (
@@ -298,7 +293,6 @@ export function MonthCalendar({
               </AnimatePresence>
             </div>
             <div className="flex items-center sm:gap-1">
-              {finance && <Visibility hidden={finance.hidden} />}
               {month !== monthOf(today) && (
                 <Button variant="soft" className="max-sm:px-1.5 max-sm:text-xs sm:px-3" onClick={() => go(monthOf(today))}>
                   <CalendarDays className="hidden size-4 sm:block" />
@@ -315,7 +309,7 @@ export function MonthCalendar({
           </div>
 
           <p className="text-sm text-muted">
-            本月完成 <b className="text-foreground">{sum.done}</b>/{sum.total} 个任务 · 专注 <b className="text-foreground">{formatDuration(sum.focus)}</b>
+            本月完成 <b className="text-foreground">{sum.done}</b>/{sum.total} 个任务
             <span className="ml-3 hidden items-center gap-3 align-middle text-xs lg:inline-flex">
               <Legend className="border-accent">待安排</Legend>
               <Legend className="border-primary bg-primary/15">已安排</Legend>
@@ -359,7 +353,6 @@ export function MonthCalendar({
                     inMonth={monthOf(d) === month}
                     isToday={d === today}
                     stat={stats?.[d]}
-                    expense={finance?.totals[d] ? (finance.hidden ? "•••" : brief(finance.totals[d])) : undefined}
                     draggingId={active?.task.id ?? null}
                     canNavigate={() => !justDragged.current}
                     onAdd={(title) => addTask(d, title)}
@@ -437,7 +430,6 @@ function DayCell({
   inMonth,
   isToday,
   stat,
-  expense,
   draggingId,
   canNavigate,
   onAdd,
@@ -449,7 +441,6 @@ function DayCell({
   inMonth: boolean;
   isToday: boolean;
   stat?: DayStat;
-  expense?: string;
   draggingId: number | null;
   canNavigate: () => boolean;
   onAdd: (title: string) => Promise<void>;
@@ -475,7 +466,6 @@ function DayCell({
   }, []);
   const day = Number(date.slice(8));
   const weekend = column >= 5;
-  const heat = stat ? Math.min(stat.focusMs / FULL_FOCUS_MS, 1) : 0;
   const tasks = stat?.tasks ?? [];
   const overflow = tasks.length > fit;
   const visible = overflow ? tasks.slice(0, fit - 1) : tasks;
@@ -502,7 +492,6 @@ function DayCell({
         onClick={open}
         onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && open()}
         onMouseEnter={() => router.prefetch(href)}
-        style={heat > 0 && !isOver ? { backgroundColor: `color-mix(in oklab, var(--primary) ${Math.round(4 + heat * 18)}%, var(--surface))` } : undefined}
         className={cn(
           "group flex h-[4.25rem] min-w-0 cursor-pointer flex-col items-center rounded-xl border bg-surface px-0.5 py-1 sm:items-stretch transition outline-none hover:shadow-pop focus-visible:ring-4 focus-visible:ring-primary/20 sm:h-36 sm:rounded-2xl lg:h-40 sm:p-2",
           isOver ? "border-primary bg-primary/10 shadow-pop ring-4 ring-primary/20" : isToday ? "border-primary ring-2 ring-primary/25" : "border-border/70",
@@ -518,7 +507,6 @@ function DayCell({
           >
             {day}
           </span>
-          {stat && stat.focusMs >= 60_000 && <span className="hidden truncate text-[10px] text-muted sm:block">{formatDuration(stat.focusMs)}</span>}
           <button
             type="button"
             aria-label="在这天添加任务"
@@ -551,7 +539,6 @@ function DayCell({
           </AnimatePresence>
           {overflow && <li className="flex h-5 items-center truncate px-1 text-[11px] whitespace-nowrap text-muted">剩下 {tasks.length - visible.length} 项…</li>}
         </ul>
-        {expense && <span title={expense} className="mt-auto max-w-full truncate text-right text-[9px] font-semibold tabular-nums text-teal-700 sm:text-xs dark:text-teal-300">{expense}</span>}
       </div>
       </ViewTransition>
 

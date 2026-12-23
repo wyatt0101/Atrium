@@ -1,7 +1,7 @@
 "use client";
 // 「随手记」总览：所有随手记按记录时间排成一条时间线（按月吸顶分组 → 每天一个节点 → 每条一个圆点）。
 // 顶部可以直接写一条、搜索；每条可编辑 / 删除；点日期跳到那一天；滚到底自动加载更早的记录。
-import { ArrowUpRight, Feather, Pencil, Search, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Feather, Pencil, Search, Star, Trash2, X } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -38,53 +38,76 @@ function groupByMonth(list: MemoEntry[]): MonthGroup[] {
   return months;
 }
 
-export function MemoJournal({
-  initial,
-  pageSize,
-  stats,
-}: {
-  initial: MemoEntry[];
-  pageSize: number;
-  stats: { count: number; days: number };
-}) {
-  const [more, setMore] = useState<MemoEntry[]>([]);
-  const [hasMore, setHasMore] = useState(initial.length >= pageSize);
+// 两条时间线分别保存翻页位置，切换收藏筛选时不丢失已加载的内容。
+function useMemoFeed(initial: MemoEntry[], pageSize: number, favorites: boolean) {
+  const [loaded, setLoaded] = useState<MemoEntry[]>([]);
+  const [hasMore, setHasMore] = useState<boolean>();
   const [loading, setLoading] = useState(false);
-  const [patched, setPatched] = useState<Map<number, MemoEntry>>(new Map()); // 编辑后的新内容（较早页的数据不会随刷新更新）
-  const [deleted, setDeleted] = useState<Set<number>>(new Set());
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<MemoEntry[] | null>(null);
-  const sentinel = useRef<HTMLDivElement>(null);
-
-  // 合并：首页（服务端，每次刷新都是最新的）+ 加载的更早几页，去重后按时间排序
-  const all = new Map<number, MemoEntry>();
-  for (const m of [...more, ...initial]) all.set(m.id, m);
-  const timeline = [...all.values()].sort(byTimeDesc);
-  const shown = (results ?? timeline)
-    .filter((m) => !deleted.has(m.id))
-    .map((m) => patched.get(m.id) ?? m)
-    .sort(byTimeDesc);
-  const months = groupByMonth(shown);
-  const q = query.trim();
+  const [failed, setFailed] = useState(false);
+  const entries = new Map<number, MemoEntry>();
+  for (const m of [...loaded, ...initial]) entries.set(m.id, m);
+  const timeline = [...entries.values()].sort(byTimeDesc);
 
   async function loadMore() {
     const last = timeline.at(-1);
     if (!last || loading) return;
     setLoading(true);
+    setFailed(false);
     try {
-      const page = await callApi<MemoEntry[]>(`/memos?before=${last.date}_${last.minute}_${last.id}`);
-      setMore((prev) => [...prev, ...page]);
+      const params = new URLSearchParams({ before: `${last.date}_${last.minute}_${last.id}` });
+      if (favorites) params.set("favorites", "1");
+      const page = await callApi<MemoEntry[]>(`/memos?${params}`);
+      setLoaded([...timeline, ...page]);
       setHasMore(page.length >= pageSize);
     } catch {
+      // 失败时保留手动重试入口。
+      setFailed(true);
     } finally {
       setLoading(false);
     }
   }
+  return { timeline, failed, hasMore: hasMore ?? initial.length >= pageSize, loading, loadMore };
+}
+
+export function MemoJournal({
+  initial,
+  initialFavorites,
+  pageSize,
+  stats,
+}: {
+  initial: MemoEntry[];
+  initialFavorites: MemoEntry[];
+  pageSize: number;
+  stats: { count: number; days: number; favorites: number };
+}) {
+  const [favorites, setFavorites] = useState(false);
+  const all = useMemoFeed(initial, pageSize, false);
+  const starred = useMemoFeed(initialFavorites, pageSize, true);
+  const { timeline, loading, loadMore, hasMore, failed } = favorites ? starred : all;
+  const [patched, setPatched] = useState<Map<number, MemoEntry>>(new Map());
+  const [deleted, setDeleted] = useState<Set<number>>(new Set());
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<MemoEntry[] | null>(null);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const q = query.trim();
+  // 已加载的收藏可能跨好几页。刚收藏的旧记录也要补进对应位置，不能改变下一页的游标。
+  const visible = new Map((results ?? timeline).map((m) => [m.id, m]));
+  if (favorites && !results) {
+    const last = timeline.at(-1);
+    for (const m of patched.values()) {
+      if (m.favorite && (!hasMore || !last || byTimeDesc(m, last) <= 0)) visible.set(m.id, m);
+    }
+  }
+  const shown = [...visible.values()]
+    .map((m) => patched.get(m.id) ?? m)
+    .filter((m) => !deleted.has(m.id) && (!favorites || m.favorite))
+    .sort(byTimeDesc);
+  const months = groupByMonth(shown);
 
   // 滚到底部附近自动加载更早的记录
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || !hasMore || results) return;
+    if (!el || !hasMore || q || loading || failed) return;
     const io = new IntersectionObserver((entries) => entries[0].isIntersecting && void loadMore(), { rootMargin: "400px" });
     io.observe(el);
     return () => io.disconnect();
@@ -96,7 +119,9 @@ export function MemoJournal({
     let stale = false;
     const t = setTimeout(async () => {
       try {
-        const list = await callApi<MemoEntry[]>(`/memos?q=${encodeURIComponent(q)}`);
+        const params = new URLSearchParams({ q });
+        if (favorites) params.set("favorites", "1");
+        const list = await callApi<MemoEntry[]>(`/memos?${params}`);
         if (!stale) setResults(list);
       } catch {}
     }, 300);
@@ -104,7 +129,7 @@ export function MemoJournal({
       stale = true;
       clearTimeout(t);
     };
-  }, [q]);
+  }, [q, favorites, patched]);
 
   const actions: ItemActions = {
     saved: (m) => setPatched((prev) => new Map(prev).set(m.id, m)),
@@ -148,16 +173,36 @@ export function MemoJournal({
         </div>
       </div>
 
-      <p className="mt-4 mb-2 px-1 text-xs text-muted">
-        {results
-          ? `找到 ${shown.length} 条包含「${q}」的记录${results.length >= 100 ? "（只显示最近 100 条）" : ""}`
-          : stats.count > 0
-            ? `共 ${stats.count} 条 · 记录了 ${stats.days} 天`
-            : ""}
-      </p>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="筛选 Moments" className="flex gap-1 rounded-2xl bg-surface-2 p-1">
+          {[false, true].map((onlyStars) => (
+            <button
+              key={String(onlyStars)}
+              type="button"
+              aria-pressed={favorites === onlyStars}
+              onClick={() => {
+                if (favorites === onlyStars) return;
+                setResults(null);
+                setFavorites(onlyStars);
+              }}
+              className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:text-foreground aria-pressed:bg-surface aria-pressed:text-foreground aria-pressed:shadow-card"
+            >
+              {onlyStars && <Star className={cn("size-4", favorites && "fill-amber-400 text-amber-500")} />}
+              {onlyStars ? "收藏" : "全部"}
+              <span className="text-xs text-muted tabular-nums">{onlyStars ? stats.favorites : stats.count}</span>
+            </button>
+          ))}
+        </div>
+        <span className="text-xs text-muted">{stats.days > 0 && `记录了 ${stats.days} 天`}</span>
+      </div>
+      {results && (
+        <p role="status" className="mt-3 px-1 text-xs wrap-anywhere text-muted">
+          找到 {shown.length} 条包含「{q}」的{favorites ? "收藏" : "记录"}{results.length >= 100 && "（只显示最近 100 条）"}
+        </p>
+      )}
 
       {months.length === 0 ? (
-        <Empty searching={!!results} />
+        <Empty searching={!!results} favorites={favorites} />
       ) : (
         <div className="relative">
           {/* 贯穿的时间轴 */}
@@ -176,7 +221,7 @@ export function MemoJournal({
                 const gap = prev ? daysBetween(prev, d.date) : 0;
                 return (
                   <Fragment key={d.date}>
-                    {gap > 2 && (
+                    {!favorites && !q && gap > 2 && (
                       <div className="flex items-center py-1">
                         <span className="w-2 sm:w-[4.25rem]" />
                         <span className="-ml-[3px] flex h-6 flex-col justify-between">
@@ -195,14 +240,14 @@ export function MemoJournal({
         </div>
       )}
 
-      {!results && hasMore && (
+      {!q && hasMore && (
         <div ref={sentinel} className="flex justify-center py-6">
           <button type="button" onClick={loadMore} disabled={loading} className="rounded-xl px-4 py-2 text-sm text-muted transition hover:bg-surface-2 hover:text-foreground">
-            {loading ? "加载中…" : "加载更早的记录"}
+            {loading ? "加载中…" : failed ? "重试加载" : "加载更早的记录"}
           </button>
         </div>
       )}
-      {!results && !hasMore && timeline.length > 0 && <p className="py-8 text-center text-xs text-muted/70">— 已经到最早的一条了 —</p>}
+      {!q && !hasMore && shown.length > 0 && <p className="py-8 text-center text-xs text-muted/70">— 已经到最早的一条了 —</p>}
     </div>
   );
 }
@@ -231,7 +276,7 @@ function DayBlock({ day, query, actions }: { day: DayGroup; query: string; actio
           <ArrowUpRight className="size-3.5 text-muted opacity-0 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />
         </span>
       </Link>
-      <ul className="space-y-2">
+      <ul className="mt-1 space-y-3">
         {day.memos.map((m) => (
           <MemoRow key={m.id} memo={m} query={query} actions={actions} />
         ))}
@@ -240,10 +285,34 @@ function DayBlock({ day, query, actions }: { day: DayGroup; query: string; actio
   );
 }
 
+const actionClass =
+  "grid size-10 cursor-pointer place-items-center rounded-xl transition disabled:cursor-wait sm:pointer-fine:size-9";
+const secondaryAction = cn(
+  actionClass,
+  "hover:bg-surface-2 sm:pointer-fine:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
+);
+
 function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; actions: ItemActions }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<MemoDraft>({ content: memo.content, minute: memo.minute });
+  const [pendingStar, setPendingStar] = useState<boolean>();
+  const favorite = pendingStar ?? memo.favorite;
+  const saving = pendingStar !== undefined;
+
+  async function toggleFavorite() {
+    if (saving) return;
+    setPendingStar(!memo.favorite);
+    try {
+      const updated = await callApi<MemoEntry>(`/memos/${memo.id}`, "PATCH", { favorite: !memo.favorite });
+      actions.saved(updated);
+      router.refresh();
+    } catch {
+      // 请求失败时还原星标，接口已提示错误。
+    } finally {
+      setPendingStar(undefined);
+    }
+  }
 
   async function save(d: MemoDraft) {
     const m = await callApi<MemoEntry>(`/memos/${memo.id}`, "PATCH", d);
@@ -269,12 +338,23 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
       className="group flex items-start"
     >
-      <span className="hidden sm:block w-[4.25rem] pt-3.5 pr-4 text-right text-xs text-muted tabular-nums">{formatMinutes(memo.minute)}</span>
-      <span className={cn("mt-[1.15rem] ml-1 sm:-ml-1 size-2 shrink-0 rounded-full ring-4 ring-background transition group-hover:scale-125", MEMO_GRADIENT)} />
+      <time className="hidden w-[4.25rem] shrink-0 pt-5 pr-4 text-right text-xs font-medium text-muted tabular-nums sm:block">
+        {formatMinutes(memo.minute)}
+      </time>
+      <span
+        className={cn(
+          "relative mt-6 ml-1 size-2 shrink-0 rounded-full ring-4 ring-background transition-colors sm:-ml-1",
+          favorite ? "bg-amber-400" : "bg-primary/45 group-hover:bg-primary",
+        )}
+      />
       <div
         className={cn(
-          "relative ml-3 min-w-0 flex-1 rounded-2xl border bg-surface px-3 py-3 sm:ml-4 sm:px-4 shadow-card transition",
-          editing ? "border-primary/50 ring-4 ring-primary/10" : "border-border/70 group-hover:-translate-y-px group-hover:border-primary/30",
+          "relative ml-3 min-w-0 flex-1 rounded-[20px] bg-surface px-4 py-4 shadow-card ring-1 transition-[box-shadow,background-color] sm:ml-4 sm:px-5",
+          editing
+            ? "ring-4 ring-primary/10"
+            : favorite
+            ? "ring-amber-400/40"
+            : "ring-border/30 hover:ring-primary/20",
         )}
       >
         {editing ? (
@@ -290,27 +370,55 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
           />
         ) : (
           <>
-            <span className="mb-2 block text-xs font-medium text-muted tabular-nums sm:hidden">{formatMinutes(memo.minute)}</span>
-            <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap sm:pr-16">
+            <div className="-mt-3 -mr-2 mb-0.5 flex items-center justify-between sm:absolute sm:top-2 sm:right-2 sm:m-0">
+              <time className="text-xs font-medium text-muted tabular-nums sm:hidden">
+                {formatMinutes(memo.minute)}
+              </time>
+              <div className="flex items-center text-muted">
+                <button
+                  type="button"
+                  title="编辑"
+                  aria-label="编辑"
+                  disabled={saving}
+                  onClick={() => {
+                    setDraft({ content: memo.content, minute: memo.minute });
+                    setEditing(true);
+                  }}
+                  className={cn(secondaryAction, "hover:text-foreground")}
+                >
+                  <Pencil className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  title="删除"
+                  aria-label="删除"
+                  disabled={saving}
+                  onClick={remove}
+                  className={cn(secondaryAction, "hover:text-danger")}
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={favorite ? "取消收藏" : "收藏"}
+                  title={favorite ? "取消收藏" : "收藏"}
+                  aria-pressed={favorite}
+                  disabled={saving}
+                  onClick={toggleFavorite}
+                  className={cn(actionClass, "hover:bg-amber-400/10 hover:text-amber-500 active:scale-90")}
+                >
+                  <Star
+                    className={cn(
+                      "size-[18px] transition-all motion-reduce:transition-none",
+                      favorite && "scale-110 fill-amber-400 text-amber-500 dark:text-amber-400",
+                    )}
+                  />
+                </button>
+              </div>
+            </div>
+            <p className="text-[15px] leading-[1.8] wrap-anywhere whitespace-pre-wrap sm:pr-28 sm:text-base sm:leading-[1.8]">
               <Highlight text={memo.content} query={query} />
             </p>
-            <span className="absolute top-0.5 right-1 flex gap-0.5 transition sm:top-2 sm:right-2 sm:pointer-fine:opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-              <button
-                type="button"
-                title="编辑"
-                aria-label="编辑"
-                onClick={() => {
-                  setDraft({ content: memo.content, minute: memo.minute });
-                  setEditing(true);
-                }}
-                className="rounded-lg p-2.5 text-muted hover:bg-surface-2 hover:text-foreground sm:pointer-fine:p-1.5"
-              >
-                <Pencil className="size-3.5" />
-              </button>
-              <button type="button" title="删除" aria-label="删除" onClick={remove} className="rounded-lg p-2.5 text-muted hover:bg-surface-2 hover:text-danger sm:pointer-fine:p-1.5">
-                <Trash2 className="size-3.5" />
-              </button>
-            </span>
           </>
         )}
       </div>
@@ -419,14 +527,14 @@ function Composer() {
   );
 }
 
-function Empty({ searching }: { searching: boolean }) {
+function Empty({ searching, favorites }: { searching: boolean; favorites: boolean }) {
   return (
-    <div className="flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-16 text-center">
+    <div className="flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-16 text-center mt-5">
       <span className={cn("mb-4 flex size-12 items-center justify-center rounded-2xl text-white shadow-md shadow-primary/30", MEMO_GRADIENT)}>
-        {searching ? <Search className="size-5" /> : <Feather className="size-5" />}
+        {searching ? <Search className="size-5" /> : favorites ? <Star className="size-5" /> : <Feather className="size-5" />}
       </span>
-      <p className="text-sm font-medium">{searching ? "没有找到匹配的记录" : "还没有 Moments"}</p>
-      <p className="mt-1 text-xs text-muted">{searching ? "换个关键词试试" : "点上面的输入框，写下第一个想法；在每天的页面里也可以随时记录"}</p>
+      <p className="text-sm font-medium">{searching ? "没有找到匹配的记录" : favorites ? "还没有收藏" : "还没有 Moments"}</p>
+      <p className="mt-1 text-xs text-muted">{searching ? "换个关键词试试" : favorites ? "点记录上的星标，把喜欢的瞬间留在这里" : "点上面的输入框，写下第一个想法"}</p>
     </div>
   );
 }

@@ -68,6 +68,47 @@ export function parseDecimal(raw: string, places: number) {
   const n = Number(m[1] + m[2] + (m[3] ?? "").padEnd(places, "0"));
   return Number.isSafeInteger(n) ? n : NaN;
 }
+// Dashboard 快速记账和完整编辑器共用金额、汇率与转账的换算和校验。
+export function entryAmounts({
+  kind,
+  account,
+  target,
+  categoryId,
+  amount,
+  rate,
+  received,
+}: {
+  kind: Kind;
+  account: Account;
+  target?: Account;
+  categoryId?: number;
+  amount: string;
+  rate: string;
+  received: string;
+}) {
+  const value = parseDecimal(amount, digits(account.currency));
+  if (!(value > 0)) throw new Error("请输入大于零的金额，最多 " + digits(account.currency) + " 位小数");
+  if (value > 1e10) throw new Error("金额超出范围");
+  const transfer = kind === "transfer";
+  if (transfer && (!target || target.id === account.id)) throw new Error("转账需要两个不同账户");
+  if (!transfer && !categoryId) throw new Error("请选择分类");
+  const fx = account.currency === "CNY" ? ONE : parseDecimal(rate, 6);
+  if (!(fx > 0 && fx <= 1e9)) throw new Error("请填写有效汇率，最多 6 位小数");
+  const arrival =
+    transfer && target && account.currency !== target.currency
+      ? parseDecimal(received, digits(target.currency))
+      : value;
+  if (!(arrival > 0 && arrival <= 1e10)) throw new Error("请填写实际到账金额");
+  return {
+    kind,
+    accountId: account.id,
+    amount: value,
+    rate: fx,
+    toId: transfer ? target?.id : undefined,
+    received: transfer ? arrival : undefined,
+    categoryId: transfer ? undefined : categoryId,
+  };
+}
 export function decimal(n: number, places = 2) {
   const s = Math.abs(n)
     .toString()

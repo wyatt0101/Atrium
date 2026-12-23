@@ -112,5 +112,5 @@ export function MemoEditor({
   );
 }
 
-/** 随手记统一的渐变色（和计时面板同一套：主色 → 粉色） */
+/** 随手记统一的渐变色 */
 export const MEMO_GRADIENT = "bg-gradient-to-br from-primary to-[color-mix(in_oklab,var(--primary),#ec4899_55%)]";

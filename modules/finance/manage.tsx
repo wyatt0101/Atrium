@@ -5,7 +5,7 @@ import { Button, Card, Input, cn } from "@/core/ui";
 import { AccountIcon } from "@/core/finance/account-picker";
 import { AccountTypeChoices, ColorChoices, CurrencyChoices, nextColor } from "./account-fields";
 import { request } from "@/core/finance/client";
-import { Field, field, IconTile, Sheet } from "@/core/finance/editor";
+import { Field, field, Sheet } from "@/core/finance/editor";
 import {
   accountTypes,
   decimal,
@@ -18,6 +18,7 @@ import {
   type Currency,
   type Flow,
 } from "@/core/finance/model";
+import { CategoryList } from "./category-list";
 import { ReconciliationEditor } from "./reconciliation";
 import { type View } from "./ledger";
 import { Empty, heading } from "./charts";
@@ -33,7 +34,7 @@ function Archive({ item }: { item: Account | Category }) {
   return (
     <label className="flex items-center gap-2 text-sm">
       <input type="checkbox" name="archived" defaultChecked={item.archived} />
-      归档，保留历史记录和余额
+      {"parentId" in item ? "归档，保留流水和原分类名称" : "归档，保留历史记录和余额"}
     </label>
   );
 }
@@ -421,7 +422,7 @@ export function Accounts({ book, today, open }: Props & { open: (accountId: numb
 }
 export function Settings({ book }: { book: View }) {
   const [kind, setKind] = useState<Flow>("expense");
-  const [edit, set] = useState<{ c?: Category; parent?: Category }>();
+  const [edit, set] = useState<{ c?: Category; parent?: Category; deleting?: boolean }>();
   const roots = book.categories.filter((c) => c.kind === kind && !c.parentId);
   const c = edit?.c,
     p = edit?.parent;
@@ -430,7 +431,6 @@ export function Settings({ book }: { book: View }) {
       ...theme(form),
       kind,
       parentId: p?.id ?? null,
-      position: Number(form.get("position")),
     });
   }
   return (
@@ -462,68 +462,43 @@ export function Settings({ book }: { book: View }) {
           一级分类
         </Button>
       </div>
-      {!roots.length && <Empty>请添加一个分类</Empty>}
-      <div className="grid gap-3 lg:grid-cols-2">
-        {roots.map((root) => (
-          <Card key={root.id}>
-            <div className="flex items-center justify-between gap-2">
-              <button
-                onClick={() => set({ c: root })}
-                className="flex min-w-0 items-center gap-3 text-sm font-medium hover:text-primary"
-              >
-                <IconTile item={root} />
-                <span className="truncate">
-                  {root.name}
-                  {root.archived && "（已归档）"}
-                </span>
-                <Pencil size={14} />
-              </button>
-              {!root.archived && (
-                <Button variant="ghost" className="shrink-0 px-2" onClick={() => set({ parent: root })}>
-                  <Plus size={15} />
-                  子分类
-                </Button>
-              )}
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {book.categories
-                .filter((child) => child.parentId === root.id)
-                .map((child) => (
-                  <button
-                    key={child.id}
-                    onClick={() => set({ c: child, parent: root })}
-                    className="rounded-xl px-3 py-2 text-xs hover:ring-1 hover:ring-primary"
-                    style={{ background: child.color + "17" }}
-                  >
-                    {child.icon} {child.name}
-                    {child.archived && " · 已归档"}
-                  </button>
-                ))}
-            </div>
-          </Card>
-        ))}
-      </div>
-      {edit && (
+      {roots.length ? (
+        <CategoryList key={kind} categories={book.categories} kind={kind} edit={set} />
+      ) : (
+        <Empty>请添加一个分类</Empty>
+      )}
+      {edit?.deleting && c && p ? (
         <Sheet
-          title={(c ? "编辑" : "添加") + (p ? p.name + " · 子分类" : "一级分类")}
+          key="delete-category"
+          title="删除子分类"
           close={() => set(undefined)}
-          submit={save}
+          button="确认删除子分类"
+          submit={() => request("categories/" + c.id, "DELETE")}
         >
-          <CategoryTheme item={c} icon={p?.icon ?? "🏷️"} color={p?.color ?? "#5b5bd6"} />
-          <Field title="排序 · 数字小的排在前面">
-            <Input
-              name="position"
-              type="number"
-              min={0}
-              max={9999}
-              required
-              defaultValue={
-                c?.position ??
-                book.categories.filter((item) => item.kind === kind && item.parentId === (p?.id ?? null)).length
-              }
-            />
-          </Field>
+          <p className="text-sm leading-relaxed break-all">
+            确定删除「{c.name}」吗？所有相关流水将归到「{p.name}」，金额和账户余额不变。
+            删除后无法恢复原分类。想保留历史分类名称，可以改用归档。
+          </p>
+          <Button variant="ghost" onClick={() => set({ c, parent: p })}>
+            取消
+          </Button>
         </Sheet>
+      ) : (
+        edit && (
+          <Sheet
+            title={(c ? "编辑" : "添加") + (p ? p.name + " · 子分类" : "一级分类")}
+            close={() => set(undefined)}
+            submit={save}
+          >
+            <CategoryTheme item={c} icon={p?.icon ?? "🏷️"} color={p?.color ?? "#5b5bd6"} />
+            {c && p && (
+              <Button variant="danger" onClick={() => set({ c, parent: p, deleting: true })}>
+                <Trash2 size={15} />
+                删除子分类
+              </Button>
+            )}
+          </Sheet>
+        )
       )}
     </div>
   );

@@ -2,9 +2,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
-import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
 
-const dbPath = process.env.DATABASE_PATH ?? path.join(process.cwd(), "data", "app.db");
+export const dbPath = path.resolve(process.env.DATABASE_PATH ?? "data/app.db");
 
 function createDb() {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -15,7 +15,7 @@ function createDb() {
 }
 
 // 开发模式下代码热更新会重复执行本文件，缓存到 globalThis 避免反复打开连接
-const globalForDb = globalThis as unknown as { __db?: BetterSQLite3Database };
+const globalForDb = globalThis as unknown as { __db?: ReturnType<typeof createDb> };
 
 export const db = globalForDb.__db ?? createDb();
 

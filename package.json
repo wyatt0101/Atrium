@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "db:push": "drizzle-kit push",
+    "db:memo-favorites": "node --env-file-if-exists=.env.local --import tsx scripts/migrate-memo-favorites.ts",
     "create-user": "tsx --env-file-if-exists=.env.local scripts/create-user.ts",
     "new-module": "tsx scripts/new-module.ts",
     "typecheck": "next typegen && tsc --noEmit"
@@ -22,7 +23,8 @@
     "motion": "^15.0.1",
     "next": "16.5.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "yazl": "^3.3.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
@@ -30,6 +32,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/yazl": "^3.3.1",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",

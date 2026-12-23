@@ -1,4 +1,5 @@
 // 「Daily」模块的数据表。修改后运行 npm run db:push。
+import { sql } from "drizzle-orm";
 import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { users } from "../../core/db/schema"; // drizzle-kit 不认识 @/ 别名，用相对路径
 
@@ -25,7 +26,7 @@ export const dailyTasks = sqliteTable("daily_tasks", {
   createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
 });
 
-/** 计时记录：endedAt 为 null 表示正在计时 */
+/** 仅为兼容旧数据库保留历史表，避免同步结构时删除已有记录。 */
 export const dailyTimeEntries = sqliteTable("daily_time_entries", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   userId: userId(),
@@ -42,6 +43,8 @@ export const dailyMemos = sqliteTable("daily_memos", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   userId: userId(),
   content: text("content").notNull(),
+  // Drizzle Kit 会把布尔 false 误判为没有默认值，旧库加列需显式使用 SQL 默认值。
+  favorite: integer("favorite", { mode: "boolean" }).notNull().default(sql`'0'`),
   date: text("date").notNull(), // YYYY-MM-DD
   /** 记录的时间点：当天 00:00 起的分钟数。可以补记，所以不一定等于 createdAt；老数据为 null，读取时按 createdAt 自动补上 */
   minute: integer("minute"),
@@ -63,5 +66,4 @@ export const dailyReviews = sqliteTable(
 );
 
 export type Task = typeof dailyTasks.$inferSelect;
-export type TimeEntry = typeof dailyTimeEntries.$inferSelect;
 export type Memo = typeof dailyMemos.$inferSelect;

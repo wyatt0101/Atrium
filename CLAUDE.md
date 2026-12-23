@@ -56,8 +56,8 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
 
 ## 已有模块
 - **daily（Daily）**：融合了 Super Productivity 和 Memos
-  - 所有 Daily 页面都不显示模块标题和标签页：日历的吸顶“YYYY年M月”就是标题。随手记的界面名是 **Moments**（代码、表名、网址仍叫 memo / `/m/daily/memos`），入口在侧边栏和首页（`index.ts` 的 `entries`），总览页顶部标题是 “Moments”；当天页的按钮和输入卡仍用中文“随手记”，和“添加任务”一致
-  - 入口是月历（`/m/daily`、`/m/daily/month/<YYYY-MM>`）：日期方块里列出当天任务，能放几行由 ResizeObserver 按方块实际高度计算（每行 20px），超出时最后一行是“剩下 N 项…”；可勾选完成、悬停点 “+” 添加；任务可在日期之间拖动，拖着停在 ◀ ▶ 上会自动翻月。背景深浅表示专注时长。月份切换用按钮或 ← → 键（没有滑动手势，避免和拖任务冲突）
+  - 所有 Daily 页面都不显示模块标题和标签页：日历的吸顶“YYYY年M月”就是标题。随手记的界面名是 **Moments**（代码、表名、网址仍叫 memo / `/m/daily/memos`），入口在侧边栏和首页（`index.ts` 的 `entries`），总览页顶部标题是 “Moments”
+  - 入口是月历（`/m/daily`、`/m/daily/month/<YYYY-MM>`）：日期方块里列出当天任务，能放几行由 ResizeObserver 按方块实际高度计算（每行 20px），超出时最后一行是“剩下 N 项…”；可勾选完成、悬停点 “+” 添加；任务可在日期之间拖动，拖着停在 ◀ ▶ 上会自动翻月。月历只展示任务，不显示金额。月份切换用按钮或 ← → 键（没有滑动手势，避免和拖任务冲突）
   - 日历的月份标题、汇总和星期行吸顶。点进某天时把滚动位置存进 sessionStorage（`daily.calendar.scrollY`），返回日历时用 useLayoutEffect 恢复后删除（不要改回持续监听 scroll：Next 跳页时的滚动会把它覆盖成 0）。当天页面按 Esc（不在输入框、不在拖动时）或点「日历」返回，用 `scroll: false`。返回地址由 `client/back-to-calendar.tsx` 决定：优先回到进来时的原地址（sessionStorage `daily.calendar.origin`，地址一致 Next 才能复用保留的页面，否则会先显示加载中再出内容，表现为“抖一下”），并在进入当天页面时预加载
   - 当天页面的三个分组面板都是放置区：拖到「已完成」= 标记完成；拖到「待安排」= 移出时刻表（已完成的会恢复未完成）；已完成且在时刻表上的任务拖到「已安排」= 恢复未完成。规则见 `dropRule`；已完成的方块也能拖
   - 页面过渡用 React `<ViewTransition>`（Next 16 自带，样式在 `app/globals.css`）：日历方块与当天日期栏同名 `day-<date>` 做变形；导航带 `transitionTypes`（`nav-forward` / `nav-back` / `day-prev` / `day-next`）。根节点默认动画已关闭，避免 `router.refresh()` 时闪烁。变形只动卡片外框（快照 `object-fit: none` 不拉伸文字，样式在 `client/morph.ts`），过渡里不要用 `filter: blur`（大快照会掉帧）
@@ -65,17 +65,17 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
   - 任务池是浮在日历上方的浮框（`FloatingPool`）：拖标题栏移动、可收起成胶囊（P 键切换），位置和收起状态存在 localStorage（`daily.pool.pos`、`daily.pool.collapsed`，只是个人偏好）。可添加任务、拖到某天；日历任务可拖回任务池（碰撞检测优先命中任务池）；从任务池拖出时浮框变半透明且不接收放置
   - 某一天（`/m/daily/day/<YYYY-MM-DD>`）：日期栏在页面最上方；左 2/3 是三个分色面板（待安排 / 已安排 / 已完成，已完成可折叠），上方 “+ 添加任务” 按钮展开成输入框（快捷键 N，可连续添加）；右 1/3 是时刻表（1 分钟 = 1px，15 分钟吸附）。任务方块拖进时刻表即排程，块可拖动换时间、拖底边改时长、拖回左侧取消排程。复盘不在这里显示
   - 随手记（`daily_memos`）：`date` + `minute`（当天分钟数，可补记，所以不等于 `createdAt`；老数据 minute 为空，`backfillMemoMinutes` 在读取时按 createdAt 本地时间补上）。读出来的类型是 `MemoEntry`（minute 必有）。排序 = 日期、分钟、id 倒序；翻页用游标 `?before=YYYY-MM-DD_分钟_id`（不能按 id 翻页：补记的条目 id 大但时间早）
-    - 当天页：「添加任务」后面的渐变按钮 `MemoDock`（在 `DayBoard` 里，快捷键 M，任何一天都能写，时间默认当前钟点、可改），点开后输入卡在按钮下方弹出；保存后广播 `daily:memo-saved`，时刻表滚到新标记并闪一下。时刻表上的标记在 `client/memo-marker.tsx`：刻度栏右边缘的小圆点，相距 <14 分钟的合并成带数字的点；悬停预览、点击固定弹出卡（portal 到 body，因为时刻表会裁剪溢出），可编辑 / 删除
+    - 当天页仅展示随手记。时刻表在刻度栏右侧显示标记（`client/memo-marker.tsx`），相距不到 14 分钟的记录合并成带数字的圆点。悬停预览，点击查看全文。新增、编辑和删除在 Moments 中操作。
     - 弹出卡、标记卡的 Esc 用捕获阶段的 window 监听并 `preventDefault`，当天页的“Esc 返回日历”会检查 `defaultPrevented` 跳过
     - 「随手记」标签页是总览时间线（`client/memos.tsx` 的 `MemoJournal`）：按月吸顶 → 每天一个节点（点击进入那天）→ 每条一个圆点；顶部可直接写（M）、搜索（停顿 300ms 自动查，关键词高亮，最多 100 条）；滚到底自动加载。输入区通用组件 `client/memo-editor.tsx`（⌘/Ctrl+Enter 保存）
   - 旧的 `/m/daily/review/<date>` 重定向到当天页面，`/m/daily/inbox` 重定向到日历。复盘（`daily_reviews`）目前没有界面入口，数据和接口保留
   - 任务归属规则：已完成的任务归到它的 `plannedDate` 那天（不是完成当天）；在今天页面完成顺延过来的任务时，会把 `plannedDate` 改成今天
-  - 通用组件 `client/quick-add.tsx`（“+” 打开输入框）：默认原地变形（日历任务池面板用）；`popover` 模式下按钮不动、输入卡在下方弹出（当天页面的 `AddTaskForm` 用，和随手记按钮一致，不挤压旁边内容）。打开时 Esc 用捕获阶段 window 监听关闭并 `preventDefault`，不依赖输入框是否有焦点（否则焦点丢失时 Esc 会触发“返回日历”）
+  - 通用组件 `client/quick-add.tsx`（“+” 打开输入框）：默认原地变形（日历任务池面板用）；`popover` 模式下按钮不动、输入卡在下方弹出（当天页面的 `AddTaskForm` 用，不挤压旁边内容）。打开时 Esc 用捕获阶段 window 监听关闭并 `preventDefault`，不依赖输入框是否有焦点（否则焦点丢失时 Esc 会触发“返回日历”）
   - 任务表的 `scheduled_start`（当天分钟数，null = 未排程）和 `duration_min`（默认 30）用于时刻表；改 `plannedDate` 时会自动清空 `scheduledStart`
   - 交互库：`@dnd-kit/core`（拖放，MouseSensor + TouchSensor）、`motion`（动画，从 `motion/react` 导入）
   - 文件分工：`data.ts` 是数据层，页面和接口共用；`api.ts` 是接口分发；`views/` 是服务端视图；`client/` 是交互组件（`calendar.tsx`、`day-board.tsx`、`timeline.tsx` 等）；`date.ts` 是日期工具（客户端也能用）
   - 平台配色在 `app/globals.css`（含 `surface-2`、`accent`、`success`、`shadow-card`、`shadow-pop` 等 token），公共组件在 `core/ui`
-  - 日期统一用本机时区的 `YYYY-MM-DD` 字符串。番茄钟到点后，服务端在下次读取计时时自动把结束时间记为 开始 + 25 分钟
+  - 日期统一用本机时区的 `YYYY-MM-DD` 字符串。旧计时表仅存放历史数据，已无计时接口。
   - 没做的（以后可以加）：标签、Markdown、项目分组、子任务、AI 总结、周报 / 月报、热力图
 
 ## Git 与 GitHub

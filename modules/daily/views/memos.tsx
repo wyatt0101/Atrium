@@ -4,12 +4,20 @@ import { MemoJournal } from "../client/memos";
 import { listMemos, MEMO_PAGE_SIZE, memoStats } from "../data";
 
 export function MemosView({ userId }: { userId: number }) {
+  const initial = listMemos(userId);
+  const stats = memoStats(userId);
+  const favorites = initial.filter((m) => m.favorite);
   return (
     <>
       <div className="mx-auto max-w-3xl">
         <PageHeader title="Moments" description="随时记下的想法，按时间排成一条线" />
       </div>
-      <MemoJournal initial={listMemos(userId)} pageSize={MEMO_PAGE_SIZE} stats={memoStats(userId)} />
+      <MemoJournal
+        initial={initial}
+        initialFavorites={favorites.length === stats.favorites ? favorites : listMemos(userId, { favorites: true })}
+        pageSize={MEMO_PAGE_SIZE}
+        stats={stats}
+      />
     </>
   );
 }
