@@ -52,8 +52,9 @@ export type Entry = {
   toId: number | null;
   received: number | null;
 };
-export type Options = {
-  accounts: Account[];
+export type AccountChoice = Omit<Account, "opening">;
+export type Options<A extends AccountChoice = AccountChoice> = {
+  accounts: A[];
   categories: Category[];
   rates: Rate[];
   recentId: number | null;
@@ -79,8 +80,8 @@ export function entryAmounts({
   received,
 }: {
   kind: Kind;
-  account: Account;
-  target?: Account;
+  account: AccountChoice;
+  target?: AccountChoice;
   categoryId?: number;
   amount: string;
   rate: string;

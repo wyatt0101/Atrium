@@ -80,3 +80,11 @@ export const settings = sqliteTable("finance_settings", {
   userId: owner().primaryKey(),
   hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
 });
+
+// 和偏好设置分开存储，避免被常规账本查询和 JSON 导出带出。
+export const pins = sqliteTable("finance_pins", {
+  userId: owner().primaryKey(),
+  hash: text("hash").notNull(),
+  failures: integer("failures").notNull().default(0),
+  blockedUntil: integer("blocked_until").notNull().default(0),
+});

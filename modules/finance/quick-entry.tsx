@@ -15,7 +15,7 @@ import {
   monthEnd,
   rateAt,
   shanghai,
-  type Account,
+  type AccountChoice as Account,
   type Category,
   type Kind,
 } from "@/core/finance/model";

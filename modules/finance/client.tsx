@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Plus,
   Wallet,
+  LockKeyhole,
   LayoutDashboard,
   ArrowRightLeft,
   CalendarDays,
@@ -22,6 +23,8 @@ import { MonthGrid, type Drill } from "./charts";
 import { Statement, DaySection } from "./statement";
 import { Dashboard } from "./dashboard";
 import styles from "./finance.module.css";
+import { PinPad } from "@/core/finance/pin-ui";
+import { FinanceAccess, useFinanceAccess } from "./privacy";
 import { Accounts, Settings } from "./manage";
 
 const tabs = {
@@ -51,12 +54,13 @@ export function Finance({ initialTab: tab }: { initialTab: string }) {
     group: Number(query.get("group")) || undefined,
     date: day === date ? date : undefined,
   };
+  const access = useFinanceAccess(tab);
   const [editor, setEditor] = useState<{ entry?: Entry; date: string }>();
   const {
     data: book,
     error,
     pending,
-  } = useFinance<View>("summary?month=" + (tab === "accounts" ? current : month), true);
+  } = useFinance<View>("summary?month=" + (tab === "accounts" ? current : month), true, access.token);
   if (error)
     return (
       <Card>
@@ -89,148 +93,174 @@ export function Finance({ initialTab: tab }: { initialTab: string }) {
   const active = book.accounts.some((a) => !a.archived);
   const monthly = tab !== "settings" && tab !== "accounts";
   return (
-    <MotionConfig reducedMotion="user">
-      <div className={cn(styles.finance, "mx-auto min-w-0 max-w-[1440px] space-y-4 sm:space-y-5")}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-semibold tracking-tight max-[360px]:text-2xl">Finance</h1>
-          <div className="contents sm:flex sm:items-center sm:gap-3">
-            {monthly && (
-              <div className={cn("flex items-center gap-3", tab !== "overview" && "max-sm:order-last max-sm:w-full")}>
-                {month !== current && (
-                  <Button
-                    variant="ghost"
-                    className="px-2 text-xs max-sm:order-last"
-                    onClick={() => shift(current)}
-                  >
-                    本月
-                  </Button>
-                )}
-                <div className="flex items-center rounded-xl max-sm:flex-1 max-sm:justify-between border border-border/70 bg-surface p-1 text-sm shadow-card">
-                  <button
-                    aria-label="上个月"
-                    disabled={month === "1900-01"}
-                    className="rounded-lg p-1.5 hover:bg-surface-2"
-                    onClick={() => shift(monthOffset(month, -1))}
-                  >
-                    <ChevronLeft size={17} />
-                  </button>
-                  <label className="relative cursor-pointer px-2 font-medium tabular-nums">
-                    {month.slice(0, 4)} 年 {Number(month.slice(5))} 月
-                    <input
-                      type="month"
-                      aria-label="选择月份"
-                      min="1900-01"
-                      max={current}
-                      className="absolute inset-0 w-full cursor-pointer opacity-0"
-                      value={month}
-                      onClick={(e) => e.currentTarget.showPicker?.()}
-                      onChange={(e) => {
-                        if (e.target.value && e.target.value <= current) shift(e.target.value);
-                      }}
-                    />
-                  </label>
-                  <button
-                    aria-label="下个月"
-                    className="rounded-lg p-1.5 hover:bg-surface-2 disabled:opacity-30"
-                    disabled={month === current}
-                    onClick={() => shift(monthOffset(month, 1))}
-                  >
-                    <ChevronRight size={17} />
-                  </button>
+    <FinanceAccess value={access}>
+      <MotionConfig reducedMotion="user">
+        <div className={cn(styles.finance, "mx-auto min-w-0 max-w-[1440px] space-y-4 sm:space-y-5")}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-3xl font-semibold tracking-tight max-[360px]:text-2xl">Finance</h1>
+            <div className="contents sm:flex sm:items-center sm:gap-3">
+              {monthly && (
+                <div
+                  className={cn(
+                    "flex items-center gap-3",
+                    tab !== "overview" && "max-sm:order-last max-sm:w-full"
+                  )}
+                >
+                  {month !== current && (
+                    <Button
+                      variant="ghost"
+                      className="px-2 text-xs max-sm:order-last"
+                      onClick={() => shift(current)}
+                    >
+                      本月
+                    </Button>
+                  )}
+                  <div className="flex items-center rounded-xl max-sm:flex-1 max-sm:justify-between border border-border/70 bg-surface p-1 text-sm shadow-card">
+                    <button
+                      aria-label="上个月"
+                      disabled={month === "1900-01"}
+                      className="rounded-lg p-1.5 hover:bg-surface-2"
+                      onClick={() => shift(monthOffset(month, -1))}
+                    >
+                      <ChevronLeft size={17} />
+                    </button>
+                    <label className="relative cursor-pointer px-2 font-medium tabular-nums">
+                      {month.slice(0, 4)} 年 {Number(month.slice(5))} 月
+                      <input
+                        type="month"
+                        aria-label="选择月份"
+                        min="1900-01"
+                        max={current}
+                        className="absolute inset-0 w-full cursor-pointer opacity-0"
+                        value={month}
+                        onClick={(e) => e.currentTarget.showPicker?.()}
+                        onChange={(e) => {
+                          if (e.target.value && e.target.value <= current) shift(e.target.value);
+                        }}
+                      />
+                    </label>
+                    <button
+                      aria-label="下个月"
+                      className="rounded-lg p-1.5 hover:bg-surface-2 disabled:opacity-30"
+                      disabled={month === current}
+                      onClick={() => shift(monthOffset(month, 1))}
+                    >
+                      <ChevronRight size={17} />
+                    </button>
+                  </div>
                 </div>
+              )}
+              {tab === "accounts" && book.pinEnabled && !book.locked && access.token && (
+                <Button variant="soft" onClick={access.lock}>
+                  <LockKeyhole size={15} />
+                  锁定
+                </Button>
+              )}
+              {tab !== "overview" && active && date <= today && (
+                <Button
+                  className="h-10 px-4 shadow-card sm:h-11 sm:px-5"
+                  onClick={() => add(filter.date ?? (monthly && month !== current ? monthEnd(month) : today))}
+                >
+                  <Plus size={18} />
+                  记一笔
+                </Button>
+              )}
+            </div>
+          </div>
+          <nav
+            aria-label="Finance 导航"
+            className="thin-scroll flex w-fit max-w-full items-center gap-0.5 max-sm:w-full max-sm:justify-between overflow-x-auto rounded-2xl border border-border/60 bg-surface p-1 shadow-card sm:gap-1"
+          >
+            {Object.entries(tabs).map(([k, [v, Icon]]) => (
+              <Link
+                key={k}
+                href={link(k)}
+                aria-current={k === tab ? "page" : undefined}
+                className={cn(
+                  "flex shrink-0 items-center gap-2 rounded-xl px-2 py-2 text-[13px] font-medium sm:px-4 sm:py-2.5 sm:text-sm",
+                  k === tab
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted hover:bg-surface-2 hover:text-foreground"
+                )}
+              >
+                <Icon size={16} className="hidden sm:block" />
+                {v}
+              </Link>
+            ))}
+          </nav>
+          {!active && tab !== "accounts" && tab !== "settings" && (
+            <Card className="flex flex-wrap items-center gap-4 border-primary/20 bg-primary/5">
+              <Wallet className="text-primary" />
+              <div className="flex-1">
+                <h2 className="font-semibold">从一个账户开始</h2>
+                <p className="mt-1 text-sm text-muted">填写当前余额，之后每笔收支都会更新账户余额。</p>
+              </div>
+              <Button onClick={() => go("accounts")}>管理账户 →</Button>
+            </Card>
+          )}
+          <div
+            key={tab}
+            className={cn(styles.content, pending && "pointer-events-none opacity-70")}
+            aria-busy={pending}
+            inert={!!pending}
+          >
+            {tab === "overview" && (
+              <Dashboard
+                book={book}
+                open={open}
+                edit={edit}
+                openAccount={(m, id) => go("transactions", m, { account: id })}
+              />
+            )}
+            {tab === "transactions" && <Statement {...{ book, filter, edit }} clear={() => open({})} />}
+            {tab === "calendar" && (
+              <div className="grid min-w-0 gap-4 xl:grid-cols-[1.5fr_1fr]">
+                <MonthGrid
+                  report={book}
+                  today={today}
+                  selected={date}
+                  pick={(d) => go("calendar", month, { date: d })}
+                />
+                <Card className="min-w-0 self-start">
+                  <DaySection
+                    date={date}
+                    entries={book.entries.filter((e) => e.date === date)}
+                    book={book}
+                    edit={edit}
+                  />
+                  {date <= today && active && (
+                    <Button className="mt-3 w-full" variant="soft" onClick={() => add(date)}>
+                      ＋ 在这一天记账
+                    </Button>
+                  )}
+                </Card>
               </div>
             )}
-            {tab !== "overview" && active && date <= today && (
-              <Button
-                className="h-10 px-4 shadow-card sm:h-11 sm:px-5"
-                onClick={() => add(filter.date ?? (monthly && month !== current ? monthEnd(month) : today))}
-              >
-                <Plus size={18} />
-                记一笔
-              </Button>
-            )}
-          </div>
-        </div>
-        <nav
-          aria-label="Finance 导航"
-          className="thin-scroll flex w-fit max-w-full items-center gap-0.5 max-sm:w-full max-sm:justify-between overflow-x-auto rounded-2xl border border-border/60 bg-surface p-1 shadow-card sm:gap-1"
-        >
-          {Object.entries(tabs).map(([k, [v, Icon]]) => (
-            <Link
-              key={k}
-              href={link(k)}
-              aria-current={k === tab ? "page" : undefined}
-              className={cn(
-                "flex shrink-0 items-center gap-2 rounded-xl px-2 py-2 text-[13px] font-medium sm:px-4 sm:py-2.5 sm:text-sm",
-                k === tab ? "bg-primary/10 text-primary" : "text-muted hover:bg-surface-2 hover:text-foreground"
-              )}
-            >
-              <Icon size={16} className="hidden sm:block" />
-              {v}
-            </Link>
-          ))}
-        </nav>
-        {!active && tab !== "accounts" && tab !== "settings" && (
-          <Card className="flex flex-wrap items-center gap-4 border-primary/20 bg-primary/5">
-            <Wallet className="text-primary" />
-            <div className="flex-1">
-              <h2 className="font-semibold">从一个账户开始</h2>
-              <p className="mt-1 text-sm text-muted">填写当前余额，之后每笔收支都会更新账户余额。</p>
-            </div>
-            <Button onClick={() => go("accounts")}>管理账户 →</Button>
-          </Card>
-        )}
-        <div
-          key={tab}
-          className={cn(styles.content, pending && "pointer-events-none opacity-70")}
-          aria-busy={pending}
-          inert={!!pending}
-        >
-          {tab === "overview" && (
-            <Dashboard
-              book={book}
-              open={open}
-              edit={edit}
-              openAccount={(m, id) => go("transactions", m, { account: id })}
-            />
-          )}
-          {tab === "transactions" && <Statement {...{ book, filter, edit }} clear={() => open({})} />}
-          {tab === "calendar" && (
-            <div className="grid min-w-0 gap-4 xl:grid-cols-[1.5fr_1fr]">
-              <MonthGrid
-                report={book}
-                today={today}
-                selected={date}
-                pick={(d) => go("calendar", month, { date: d })}
-              />
-              <Card className="min-w-0 self-start">
-                <DaySection
-                  date={date}
-                  entries={book.entries.filter((e) => e.date === date)}
+            {tab === "accounts" &&
+              (book.locked || (book.pinEnabled && !access.token) ? (
+                <Card className="mx-auto max-w-md rounded-3xl sm:p-8">
+                  <h2 className="mb-5 text-center text-lg font-semibold">解锁账户管理</h2>
+                  <PinPad action="unlock" scope="accounts" done={access.unlock} />
+                </Card>
+              ) : (
+                <Accounts
                   book={book}
-                  edit={edit}
+                  today={today}
+                  open={(account, m = month) => go("transactions", m, { account })}
                 />
-                {date <= today && active && (
-                  <Button className="mt-3 w-full" variant="soft" onClick={() => add(date)}>
-                    ＋ 在这一天记账
-                  </Button>
-                )}
-              </Card>
-            </div>
-          )}
-          {tab === "accounts" && (
-            <Accounts
-              book={book}
-              today={today}
-              open={(account, m = month) => go("transactions", m, { account })}
+              ))}
+            {tab === "settings" && <Settings book={book} />}
+          </div>
+          {editor && (
+            <EntryEditor
+              options={book}
+              {...editor}
+              close={() => setEditor(undefined)}
+              accountId={filter.account}
             />
           )}
-          {tab === "settings" && <Settings book={book} />}
         </div>
-        {editor && (
-          <EntryEditor options={book} {...editor} close={() => setEditor(undefined)} accountId={filter.account} />
-        )}
-      </div>
-    </MotionConfig>
+      </MotionConfig>
+    </FinanceAccess>
   );
 }

@@ -1,7 +1,7 @@
-import { convert, monthEnd, monthOffset, rateAt, type Entry, type Options } from "@/core/finance/model";
+import { convert, monthEnd, monthOffset, rateAt, type Account, type Entry, type Options } from "@/core/finance/model";
 
 export type Valuation = { id: number; accountId: number; date: string; value: number };
-export type Ledger = Options & { entries: Entry[]; valuations: Valuation[] };
+export type Ledger = Options<Account> & { entries: Entry[]; valuations: Valuation[] };
 
 export type Totals = { income: number; expense: number };
 export function totals(entries: Entry[]) {
@@ -75,9 +75,6 @@ export function balances(book: Ledger, date: string) {
   return { list, total: list.reduce((s, b) => s + b.base, 0) };
 }
 export function summary(book: Ledger, month: string, today: string) {
-  const year = month.slice(0, 4);
-  const yearRows = book.entries.filter((t) => t.date.startsWith(year));
-  const entries = yearRows.filter((t) => t.date.startsWith(month));
   const current = balances(book, today);
   const assets = monthEnd(month) < today ? balances(book, monthEnd(month)) : current;
   const trend = Array.from({ length: 12 }, (_, i) => {
@@ -87,6 +84,13 @@ export function summary(book: Ledger, month: string, today: string) {
     const accounts = snapshot.list.map(({ account, native, base }) => ({ id: account.id, native, base }));
     return { key, total: snapshot.total, accounts };
   });
+  return { ...activitySummary(book, month, today), assets, current, trend };
+}
+
+export function activitySummary(book: Ledger, month: string, today: string) {
+  const year = month.slice(0, 4);
+  const yearRows = book.entries.filter((t) => t.date.startsWith(year));
+  const entries = yearRows.filter((t) => t.date.startsWith(month));
   const months = Array.from({ length: 12 }, (_, i) => {
     const key = year + "-" + String(i + 1).padStart(2, "0");
     return { key, ...totals(yearRows.filter((t) => t.date.startsWith(key))) };
@@ -110,9 +114,6 @@ export function summary(book: Ledger, month: string, today: string) {
     today,
     month,
     year,
-    assets,
-    current,
-    trend,
     months,
     entries,
     yearExpenses,
@@ -123,7 +124,9 @@ export function summary(book: Ledger, month: string, today: string) {
   };
 }
 export type Summary = ReturnType<typeof summary>;
-export type View = Summary & Omit<Ledger, "entries">;
+export type ActivitySummary = ReturnType<typeof activitySummary>;
+export type VisibleView = Summary & Omit<Ledger, "entries"> & { pinEnabled: boolean; locked: false };
+export type View = VisibleView | (ActivitySummary & Options & { pinEnabled: true; locked: true });
 
 // 总资产包含负余额，但分配图只分割正余额，避免出现负扇区或比例超过 100%。
 export function allocation(snapshot: Summary["trend"][number]) {

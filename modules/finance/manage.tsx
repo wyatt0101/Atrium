@@ -4,6 +4,8 @@ import { Download, History, Pencil, Plus, Scale, Trash2 } from "lucide-react";
 import { Button, Card, Input, cn } from "@/core/ui";
 import { AccountIcon } from "@/core/finance/account-picker";
 import { AccountTypeChoices, ColorChoices, CurrencyChoices, nextColor } from "./account-fields";
+import { FinanceDownload } from "@/core/finance/pin-ui";
+import { PinSettings, useAccountRequest } from "./privacy";
 import { request } from "@/core/finance/client";
 import { Field, field, Sheet } from "@/core/finance/editor";
 import {
@@ -20,10 +22,10 @@ import {
 } from "@/core/finance/model";
 import { CategoryList } from "./category-list";
 import { ReconciliationEditor } from "./reconciliation";
-import { type View } from "./ledger";
+import { type View, type VisibleView } from "./ledger";
 import { Empty, heading } from "./charts";
 
-type Props = { book: View; today: string };
+type Props = { book: VisibleView; today: string };
 type Close = { close: () => void };
 const parse = (form: FormData, name: string, places: number, desc: string) => {
   const n = parseDecimal(String(form.get(name)), places);
@@ -68,6 +70,7 @@ const theme = (form: FormData) => ({
   archived: form.has("archived"),
 });
 function AccountEditor({ book, today, a, close }: Props & Close & { a?: Account }) {
+  const request = useAccountRequest();
   const [kind, setKind] = useState<Account["kind"]>(a?.kind ?? "bank");
   const [color, setColor] = useState(() => a?.color.toLowerCase() ?? nextColor(book.accounts));
   const [currency, setCurrency] = useState<Currency>(a?.currency ?? "CNY");
@@ -202,6 +205,7 @@ function AccountEditor({ book, today, a, close }: Props & Close & { a?: Account 
   );
 }
 function RateEditor({ book, close, today, currency }: Props & Close & { currency: Currency }) {
+  const request = useAccountRequest();
   const history = book.rates.filter((r) => r.currency === currency);
   const [day, setDay] = useState(today);
   return (
@@ -251,6 +255,7 @@ function RateEditor({ book, close, today, currency }: Props & Close & { currency
 function ValuationEditor({ book, a, today, close }: Props & Close & { a: Account }) {
   const [day, setDay] = useState(today);
   const [error, setError] = useState("");
+  const request = useAccountRequest();
   const history = book.valuations.filter((v) => v.accountId === a.id);
   const current = history.find((v) => v.date === day);
   return (
@@ -435,19 +440,20 @@ export function Settings({ book }: { book: View }) {
   }
   return (
     <div className="space-y-5">
+      <PinSettings enabled={book.pinEnabled}/>
       <Card className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className={heading}>导出 Finance 数据</h3>
           <p className="mt-1 text-xs text-muted">包含个人账户、分类、所有流水、历史汇率、估值和偏好设置。</p>
         </div>
-        <a
+        <FinanceDownload
           href="/api/m/finance/export"
-          download
+          enabled={book.pinEnabled}
           className="inline-flex items-center gap-2 rounded-xl bg-primary/10 px-4 py-2 text-sm font-medium text-primary"
         >
           <Download size={16} />
           下载 JSON
-        </a>
+        </FinanceDownload>
       </Card>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>

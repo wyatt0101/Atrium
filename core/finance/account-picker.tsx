@@ -3,7 +3,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { Banknote, ChartNoAxesCombined, Check, ChevronDown, CreditCard, Layers, Wallet } from "lucide-react";
 import { cn } from "@/core/ui";
-import { accountTypes, type Account } from "./model";
+import { accountTypes, type AccountChoice as Account } from "./model";
 
 const icons = {
   bank: CreditCard,

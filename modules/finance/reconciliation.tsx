@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, CheckCircle2 } from "lucide-react";
 import { Input, cn } from "@/core/ui";
-import { request } from "@/core/finance/client";
+import { useAccountRequest } from "./privacy";
 import { Field, Sheet } from "@/core/finance/editor";
 import { digits, money, monthEnd, parseDecimal, type Account } from "@/core/finance/model";
-import type { View } from "./ledger";
+import type { VisibleView as View } from "./ledger";
 
 function periods(book: View, id: number) {
   const current = book.current.list.find((b) => b.account.id === id);
@@ -31,6 +31,7 @@ export function ReconciliationEditor({
 }) {
   const { currency, id } = account;
   // 冻结打开窗口时的账面余额，防止另一台设备记账后悄悄改变差额。
+  const request = useAccountRequest();
   const [choices] = useState(() => periods(book, id));
   const [period, select] = useState(choices[0]);
   const [raw, setRaw] = useState("");

@@ -14,6 +14,8 @@ import {
   ShieldCheck,
   Wallet,
 } from "lucide-react";
+import { hasFinancePin } from "@/core/finance/pin";
+import { FinanceDownload } from "@/core/finance/pin-ui";
 import { requireUser } from "@/core/auth/current-user";
 import { backupSummary, isPersonalInstance } from "@/core/data/backups";
 import { personalCounts } from "@/core/data/personal";
@@ -40,7 +42,7 @@ function size(bytes: number) {
   return Number((bytes / 1024 ** i).toFixed(1)) + " " + units[i];
 }
 
-function Personal({ counts }: { counts: ReturnType<typeof personalCounts> }) {
+function Personal({ counts, pin }: { counts: ReturnType<typeof personalCounts>; pin: boolean }) {
   const items = [
     {
       name: "Daily",
@@ -83,15 +85,15 @@ function Personal({ counts }: { counts: ReturnType<typeof personalCounts> }) {
               <h3 className="text-[15px] font-semibold">{name}</h3>
               <p className="mt-1 text-xs leading-relaxed text-muted">{detail}</p>
             </div>
-            <a
-              download
+            <FinanceDownload
+              enabled={pin && name === "Finance"}
               href={href}
-              aria-label={`导出 ${name} JSON`}
+              label={`导出 ${name} JSON`}
               className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-surface-2 px-3 text-xs font-medium transition hover:bg-primary/10 hover:text-primary active:scale-95"
             >
               <Download className="size-4" />
               <span className="max-[360px]:hidden">导出</span>
-            </a>
+            </FinanceDownload>
           </div>
         ))}
       </div>
@@ -99,7 +101,7 @@ function Personal({ counts }: { counts: ReturnType<typeof personalCounts> }) {
   );
 }
 
-function FullBackup({ summary }: { summary: Summary }) {
+function FullBackup({ summary, pin }: { summary: Summary; pin: boolean }) {
   const { databaseBytes, uploadBytes, fileCount } = summary;
   return (
     <section className="relative isolate overflow-hidden rounded-3xl border border-primary/15 bg-surface p-5 shadow-card sm:p-7">
@@ -118,15 +120,14 @@ function FullBackup({ summary }: { summary: Summary }) {
           </div>
         </div>
         {uploadBytes !== null ? (
-          <form method="get" action="/api/data/backup" className="shrink-0">
-            <button
-              type="submit"
-              className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/20 transition hover:brightness-110 active:scale-[.98]"
-            >
-              <Download size={18} />
-              下载完整备份
-            </button>
-          </form>
+          <FinanceDownload
+            enabled={pin}
+            href="/api/data/backup"
+            className="inline-flex min-h-12 w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/20 transition hover:brightness-110 active:scale-[.98] lg:w-auto"
+          >
+            <Download size={18} />
+            下载完整备份
+          </FinanceDownload>
         ) : (
           <p role="alert" className="text-sm text-danger">
             上传目录不可读，请检查权限后刷新。
@@ -166,7 +167,7 @@ function FullBackup({ summary }: { summary: Summary }) {
   );
 }
 
-function History({ summary }: { summary: Summary }) {
+function History({ summary, pin }: { summary: Summary; pin: boolean }) {
   const { snapshots, status } = summary;
   const message = {
     recent: "近 26 小时内有备份",
@@ -192,7 +193,7 @@ function History({ summary }: { summary: Summary }) {
             ? "bg-success/10 text-success"
             : status === "empty"
             ? "bg-surface-2 text-muted"
-            : "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+            : "bg-amber-500/10 text-amber-700 dark:text-amber-400"
         )}
       >
         <div className="flex items-center gap-2 font-medium">
@@ -212,14 +213,15 @@ function History({ summary }: { summary: Summary }) {
                 <p className="text-[13px] font-medium tabular-nums">{formatTime(capturedAt)}</p>
                 <p className="mt-0.5 text-xs text-muted">SQLite · {size(bytes)}</p>
               </div>
-              <a
+              <FinanceDownload
+                enabled={pin}
                 href={`/api/data/history?name=${encodeURIComponent(name)}`}
-                aria-label={`下载 ${formatTime(capturedAt)} 的数据库`}
+                label={`下载 ${formatTime(capturedAt)} 的数据库`}
                 title={name}
                 className="grid size-10 shrink-0 place-items-center rounded-xl text-primary transition hover:bg-primary/10 active:scale-95"
               >
                 <Download size={17} />
-              </a>
+              </FinanceDownload>
             </li>
           ))}
         </ul>
@@ -236,6 +238,7 @@ function History({ summary }: { summary: Summary }) {
 async function Content() {
   const user = await requireUser();
   const counts = personalCounts(user.id);
+  const pin = hasFinancePin(user.id);
   const personal = isPersonalInstance(user);
   const summary = personal
     ? await backupSummary().catch((error) => {
@@ -253,15 +256,15 @@ async function Content() {
       <div className="grid gap-5">
         {personal &&
           (summary ? (
-            <FullBackup summary={summary} />
+            <FullBackup summary={summary} pin={pin} />
           ) : (
             <Card>
               <p role="alert">无法读取备份信息，请检查数据目录后刷新。</p>
             </Card>
           ))}
         <div className={cn("grid min-w-0 gap-5", summary && "lg:grid-cols-2")}>
-          <Personal counts={counts} />
-          {summary && <History summary={summary} />}
+          <Personal counts={counts} pin={pin} />
+          {summary && <History summary={summary} pin={pin} />}
         </div>
         {!personal && (
           <p className="flex items-center gap-2 text-xs text-muted">

@@ -1,11 +1,13 @@
 "use client";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, ArrowRight, Eye, EyeOff, RotateCcw } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ArrowRight, Eye, EyeOff, LockKeyhole, RotateCcw } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { money } from "@/core/finance/model";
 import { Card, cn } from "@/core/ui";
-import { allocation, type View } from "./ledger";
+import { PinDialog } from "@/core/finance/pin-ui";
+import { useAccess } from "./privacy";
+import { allocation, type View, type VisibleView } from "./ledger";
 import { Trend, heading, Empty } from "./charts";
 
 function AssetCard({
@@ -19,7 +21,9 @@ function AssetCard({
   action: ReactNode;
   children: ReactNode;
 }) {
-  const [visible, setVisible] = useState(false);
+  const { token, lock } = useAccess();
+  const [shown, setVisible] = useState(false);
+  const visible = !!token || shown;
   const label = (visible ? "隐藏" : "显示") + title;
 
   // Next.js 会保留离开页面前的状态，返回时需要重新隐藏资产。
@@ -39,7 +43,7 @@ function AssetCard({
             type="button"
             aria-label={label}
             title={label}
-            onClick={() => setVisible((shown) => !shown)}
+            onClick={token ? lock : () => setVisible((shown) => !shown)}
             className="grid size-9 place-items-center rounded-xl bg-surface-2 text-muted hover:bg-primary/10 hover:text-primary"
           >
             {visible ? <Eye size={17} /> : <EyeOff size={17} />}
@@ -67,6 +71,62 @@ export function AssetPanel({
   openAccount,
 }: {
   book: View;
+  openAccount: (month: string, id: number) => void;
+}) {
+  const { token, unlock } = useAccess();
+  const [prompt, setPrompt] = useState(false);
+  if (book.locked || (book.pinEnabled && !token)) {
+    return (
+      <div className="grid min-w-0 gap-4 xl:grid-cols-[1.45fr_1fr]">
+        {[book.today.startsWith(book.month) ? "当前总资产" : "月末总资产", "账户分布"].map((title) => (
+          <Card key={title} className="min-w-0 rounded-3xl">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className={heading}>{title}</h3>
+              {title === "账户分布" && (
+                <Link
+                  href="/m/finance/accounts"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-primary"
+                >
+                  管理账户 <ArrowRight size={14} />
+                </Link>
+              )}
+            </div>
+            <button
+              type="button"
+              aria-label={"解锁" + title}
+              onClick={() => setPrompt(true)}
+              className="group mt-4 grid min-h-36 w-full place-content-center justify-items-center gap-2 rounded-2xl bg-gradient-to-b from-surface-2/60 to-primary/5 text-sm font-medium text-muted hover:text-primary"
+            >
+              <span className="grid size-10 place-items-center rounded-2xl bg-surface text-primary shadow-card transition-transform group-hover:scale-105">
+                <LockKeyhole size={18} />
+              </span>
+              输入密码查看
+            </button>
+          </Card>
+        ))}
+        {prompt && (
+          <PinDialog
+            title="解锁资产与账户分布"
+            action="unlock"
+            scope="assets"
+            close={() => setPrompt(false)}
+            done={(grant) => {
+              setPrompt(false);
+              unlock(grant);
+            }}
+          />
+        )}
+      </div>
+    );
+  }
+  return <VisibleAssets book={book} openAccount={openAccount} />;
+}
+
+function VisibleAssets({
+  book,
+  openAccount,
+}: {
+  book: VisibleView;
   openAccount: (month: string, id: number) => void;
 }) {
   const [pinned, pin] = useState(11);
@@ -170,7 +230,10 @@ export function AssetPanel({
             ))}
           </div>
         )}
-        <div className="thin-scroll mt-3 max-h-52 overflow-auto" onMouseLeave={() => highlightAccount(undefined)}>
+        <div
+          className="thin-scroll mt-3 max-h-52 overflow-auto"
+          onMouseLeave={() => highlightAccount(undefined)}
+        >
           {!accounts.length && <Empty>该月还没有账户</Empty>}
           {accounts.map(({ id, account, share, native, base }) => (
             <button

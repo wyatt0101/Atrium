@@ -59,7 +59,7 @@ const ownedAccount = (uid: number, id: number) => and(eq(accounts.userId, uid), 
 const ownedCategory = (uid: number, id: number) => and(eq(categories.userId, uid), eq(categories.id, id));
 const ownedEntry = (uid: number, id: number) => and(eq(transactions.userId, uid), eq(transactions.id, id));
 const newest = [desc(transactions.date), desc(transactions.time), desc(transactions.id)];
-export function options(uid: number): Options {
+export function options(uid: number): Options<Account> {
   initialize(uid);
   return {
     accounts: db.select().from(accounts).where(eq(accounts.userId, uid)).orderBy(asc(accounts.id)).all(),

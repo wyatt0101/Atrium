@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { motion } from "motion/react";
 import { Card, cn } from "@/core/ui";
 import { compact, dateOffset, money, monthEnd, weekday } from "@/core/finance/model";
-import { byDay, totals, type Summary } from "./ledger";
+import { byDay, totals, type ActivitySummary, type Summary } from "./ledger";
 import { treemap } from "./treemap";
 import styles from "./finance.module.css";
 
@@ -15,8 +15,14 @@ export const heading = "text-sm font-semibold tracking-tight";
 export function Empty({ children }: { children: string }) {
   return <div className="grid min-h-28 place-items-center text-center text-sm text-muted">{children}</div>;
 }
-type TrendProps = { report: Summary } & (
-  | { assets: true; selected: number; pin: (index: number) => void; peek: (index?: number) => void }
+type TrendProps = { report: ActivitySummary } & (
+  | {
+      report: Summary;
+      assets: true;
+      selected: number;
+      pin: (index: number) => void;
+      peek: (index?: number) => void;
+    }
   | { assets?: false }
 );
 
@@ -28,10 +34,10 @@ export function Trend(props: TrendProps) {
   const selected = props.assets ? props.selected : preview ?? pinned;
   const previewPoint = props.assets ? props.peek : peek;
   const select = props.assets ? props.pin : pin;
-  const keys = (props.assets ? r.trend : r.months).map((m) => m.key);
+  const keys = (props.assets ? props.report.trend : r.months).map((m) => m.key);
   const count = keys.filter((k) => k <= r.today.slice(0, 7)).length;
   const series = props.assets
-    ? [r.trend.map((m) => m.total)]
+    ? [props.report.trend.map((m) => m.total)]
     : [r.months.map((m) => m.income), r.months.map((m) => m.expense)];
   const colors = props.assets ? ["var(--primary)"] : ["var(--success)", "var(--primary)"];
   const values = series.flat();
@@ -126,8 +132,8 @@ export function Trend(props: TrendProps) {
               disabled={i >= count}
               aria-label={hint(i)}
               aria-pressed={i === selected}
-              onPointerEnter={(e) => {
-                if (e.pointerType === "mouse") previewPoint(i);
+              onPointerMove={(e) => {
+                if (e.pointerType === "mouse" && window.matchMedia("(hover: hover)").matches) previewPoint(i);
               }}
               onClick={() => {
                 select(i);
@@ -163,7 +169,7 @@ export function Trend(props: TrendProps) {
     </div>
   );
 }
-export function DailyBars({ report: r, open }: { report: Summary; open: Open }) {
+export function DailyBars({ report: r, open }: { report: ActivitySummary; open: Open }) {
   const [hover, setHover] = useState<string>();
   const days = each(Number(monthEnd(r.month).slice(8))).map((i) => r.month + "-" + pad(i + 1));
   const amounts = days.map((d) => r.yearExpenses[d] ?? 0);
@@ -241,7 +247,7 @@ export function ChartSwitch({
   );
 }
 
-export function Breakdown({ report: r, open }: { report: Summary; open: Open }) {
+export function Breakdown({ report: r, open }: { report: ActivitySummary; open: Open }) {
   const [ring, showRing] = useState(false);
   const [active, setActive] = useState(0);
   const sum = r.monthly.expense;
@@ -341,7 +347,7 @@ export function Breakdown({ report: r, open }: { report: Summary; open: Open }) 
     </Card>
   );
 }
-export function Heatmap({ report: r, open }: { report: Summary; open: Open }) {
+export function Heatmap({ report: r, open }: { report: ActivitySummary; open: Open }) {
   const [hover, set] = useState("");
   const start = r.year + "-01-01";
   const dates = each(Number(r.year) % 4 === 0 ? 366 : 365)
@@ -398,7 +404,7 @@ export function MonthGrid({
   selected,
   pick,
 }: {
-  report: Summary;
+  report: ActivitySummary;
   today: string;
   selected: string;
   pick: (d: string) => void;

@@ -1,6 +1,7 @@
 import { getCurrentUser } from "@/core/auth/current-user";
 import { BackupError, prepareDownload } from "@/core/data/backups";
 import { personalExport } from "@/core/data/personal";
+import { mayDownload } from "@/core/finance/pin";
 import { shanghai } from "@/core/finance/model";
 
 const headers = {
@@ -8,6 +9,8 @@ const headers = {
   "X-Content-Type-Options": "nosniff",
   "Cross-Origin-Resource-Policy": "same-origin",
 };
+
+export const POST = GET;
 
 export async function GET(request: Request, { params }: RouteContext<"/api/data/[resource]">) {
   const fail = (message: string, status: number) =>
@@ -28,6 +31,7 @@ export async function GET(request: Request, { params }: RouteContext<"/api/data/
       });
     }
     if (resource !== "backup" && resource !== "history") return fail("找不到导出项", 404);
+    if (!(await mayDownload(request, user.id))) return fail("请先输入 Finance 密码", 403);
     const name = resource === "history" ? new URL(request.url).searchParams.get("name") ?? "" : undefined;
     const { body, bytes } = await prepareDownload(user, name);
     const filename = name ?? `atrium-${date}_${time.replace(":", "-")}.zip`;
