@@ -18,6 +18,8 @@ import {
   updateTask,
   type TaskPatch,
 } from "./data";
+import { imageIds, ImageError } from "./images";
+import { imageApi } from "./image-api";
 import { DAY_MINUTES, isDateString, isMinute, isMonthString, today } from "./date";
 
 const bad = (error: string) => Response.json({ error }, { status: 400 });
@@ -57,11 +59,13 @@ const GET: ModuleApiHandler = (req, { slug, user }) => {
     }
     case "memos":
       // ?q=关键词 搜索；?before=YYYY-MM-DD_分钟_id 加载更早的一页
-      return Response.json(listMemos(user.id, {
-        q: params.get("q")?.trim() || undefined,
-        before: parseCursor(params.get("before")),
-        favorites: params.get("favorites") === "1",
-      }));
+      return Response.json(
+        listMemos(user.id, {
+          q: params.get("q")?.trim() || undefined,
+          before: parseCursor(params.get("before")),
+          favorites: params.get("favorites") === "1",
+        }),
+      );
     case "calendar": {
       // GET /api/m/daily/calendar/<YYYY-MM> → 日历网格里每天的统计
       const month = slug[1];
@@ -92,10 +96,13 @@ const POST: ModuleApiHandler = async (req, { slug, user }) => {
     case "memos": {
       // body: { content, date?: "YYYY-MM-DD", minute?: 0~1439 }，不传就是此刻
       const content = text(body.content);
-      if (!content) return bad("content 不能为空");
+      const ids = imageIds(body.imageIds);
       if (body.date !== undefined && !isDateString(body.date)) return bad("date 格式应为 YYYY-MM-DD");
       if (body.minute !== undefined && !isMinute(body.minute)) return bad("minute 应为 0~1439 的整数");
-      return Response.json(createMemo(user.id, { content, date: body.date, minute: body.minute }), { status: 201 });
+      return Response.json(
+        createMemo(user.id, { content, imageIds: ids, date: body.date, minute: body.minute }),
+        { status: 201 },
+      );
     }
   }
   return notFound();
@@ -116,7 +123,8 @@ const PATCH: ModuleApiHandler = async (req, { slug, user }) => {
         patch.title = title;
       }
       if ("plannedDate" in body) {
-        if (body.plannedDate !== null && !isDateString(body.plannedDate)) return bad("plannedDate 格式应为 YYYY-MM-DD");
+        if (body.plannedDate !== null && !isDateString(body.plannedDate))
+          return bad("plannedDate 格式应为 YYYY-MM-DD");
         patch.plannedDate = body.plannedDate;
       }
       if ("scheduledStart" in body) {
@@ -128,7 +136,8 @@ const PATCH: ModuleApiHandler = async (req, { slug, user }) => {
       }
       if ("durationMin" in body) {
         const v = body.durationMin;
-        if (!(Number.isInteger(v) && (v as number) >= 15 && (v as number) <= DAY_MINUTES)) return bad("durationMin 应为 15~1440 的整数");
+        if (!(Number.isInteger(v) && (v as number) >= 15 && (v as number) <= DAY_MINUTES))
+          return bad("durationMin 应为 15~1440 的整数");
         patch.durationMin = v as number;
       }
       if ("status" in body) {
@@ -139,14 +148,14 @@ const PATCH: ModuleApiHandler = async (req, { slug, user }) => {
       return task ? Response.json(task) : notFound();
     }
     case "memos": {
-      const patch: MemoPatch = {};
+      const patch: MemoPatch = { imageIds: imageIds(body.imageIds) };
       if ("favorite" in body) {
         if (typeof body.favorite !== "boolean") return bad("收藏状态必须是布尔值");
         patch.favorite = body.favorite;
       }
       if ("content" in body) {
         patch.content = text(body.content);
-        if (!patch.content) return bad("content 不能为空");
+        if (typeof body.content !== "string") return bad("文字格式错误");
       }
       if ("minute" in body) {
         if (!isMinute(body.minute)) return bad("minute 应为 0~1439 的整数");
@@ -181,4 +190,26 @@ const DELETE: ModuleApiHandler = (_req, { slug, user }) => {
   return notFound();
 };
 
-export const api: PlatformModule["api"] = { GET, POST, PATCH, PUT, DELETE };
+function handle(handler: ModuleApiHandler): ModuleApiHandler {
+  return async (req, ctx) => {
+    try {
+      if (ctx.slug[0] === "memo-images") return await imageApi(req, ctx.user.id, ctx.slug);
+      return await handler(req, ctx);
+    } catch (error) {
+      if (error instanceof ImageError) return Response.json({ error: error.message }, { status: error.status });
+      if (ctx.slug[0] === "memo-images") {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "ENOENT") return notFound();
+        if (code === "ENOSPC") return Response.json({ error: "服务器存储空间不足" }, { status: 507 });
+      }
+      throw error;
+    }
+  };
+}
+export const api: PlatformModule["api"] = {
+  GET: handle(GET),
+  POST: handle(POST),
+  PATCH: handle(PATCH),
+  PUT: handle(PUT),
+  DELETE: handle(DELETE),
+};

@@ -180,7 +180,7 @@ export function DayBoard({
   // Esc：回到这一天所在月份的日历（正在输入或拖动时不触发）
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key !== "Escape" || drag || e.defaultPrevented) return;
+      if (e.key !== "Escape" || drag || e.defaultPrevented || document.querySelector(".pswp")) return;
       const t = e.target as HTMLElement;
       if (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)) return;
       goBackToCalendar(router, date);

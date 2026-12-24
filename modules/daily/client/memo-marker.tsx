@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { cn } from "@/core/ui";
 import { formatMinutes } from "../date";
 import type { MemoEntry } from "../data";
+import { MemoGallery } from "./memo-gallery";
 import { MEMO_GRADIENT } from "./memo-editor";
 
 /** 两条记录相隔不到这么多分钟（像素）就合并成一个点，避免圆点叠在一起 */
@@ -28,13 +29,7 @@ function clusterMemos(memos: MemoEntry[]): Cluster[] {
   return out;
 }
 
-export function MemoMarkers({
-  memos,
-  pxPerMin,
-}: {
-  memos: MemoEntry[];
-  pxPerMin: number;
-}) {
+export function MemoMarkers({ memos, pxPerMin }: { memos: MemoEntry[]; pxPerMin: number }) {
   const clusters = clusterMemos(memos);
   const [hover, setHover] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
@@ -142,7 +137,10 @@ function MemoPopover({
       if (r.left - w - 16 >= 8) {
         setStyle({ left: r.left - w - 14, top: Math.min(Math.max(8, r.top - 18), vh - h - 8) });
       } else {
-        setStyle({ left: Math.min(Math.max(8, r.left - w / 2), vw - w - 8), top: Math.max(8, Math.min(r.bottom + 10, vh - h - 8)) });
+        setStyle({
+          left: Math.min(Math.max(8, r.left - w / 2), vw - w - 8),
+          top: Math.max(8, Math.min(r.bottom + 10, vh - h - 8)),
+        });
       }
     }
     place();
@@ -161,13 +159,18 @@ function MemoPopover({
   useEffect(() => {
     if (!pinned) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || document.querySelector(".pswp")) return;
       e.preventDefault(); // 不触发“Esc 返回日历”
       onClose();
     }
     function onDown(e: PointerEvent) {
       const t = e.target as Node;
-      if (ref.current?.contains(t) || anchors.current.get(cluster.key)?.contains(t)) return;
+      if (
+        document.querySelector(".pswp") ||
+        ref.current?.contains(t) ||
+        anchors.current.get(cluster.key)?.contains(t)
+      )
+        return;
       onClose();
     }
     window.addEventListener("keydown", onKey, true);
@@ -205,7 +208,19 @@ function MemoPopover({
         {cluster.memos.map((m) => (
           <li key={m.id} className="px-4 py-3">
             <p className="mb-1 pr-5 text-xs font-medium text-primary tabular-nums">{formatMinutes(m.minute)}</p>
-            <p className={cn("text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap", !pinned && "line-clamp-3")}>{m.content}</p>
+            <p
+              className={cn(
+                "text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap",
+                !pinned && "line-clamp-3",
+              )}
+            >
+              {m.content}
+            </p>
+            {pinned ? (
+              <MemoGallery images={m.images} compact />
+            ) : (
+              m.images.length > 0 && <p className="mt-1 text-xs text-muted">{m.images.length} 张图片</p>
+            )}
           </li>
         ))}
       </ul>

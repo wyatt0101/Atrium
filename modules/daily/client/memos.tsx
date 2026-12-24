@@ -9,6 +9,8 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/core/ui";
 import { addDays, formatMinutes, nowMinute, today } from "../date";
 import type { MemoEntry } from "../data";
+import { MemoGallery } from "./memo-gallery";
+import { PickPhotos, checkFiles } from "./photo-picker";
 import { callApi } from "./api";
 import { MEMO_GRADIENT, MemoEditor, type MemoDraft } from "./memo-editor";
 
@@ -108,7 +110,9 @@ export function MemoJournal({
   useEffect(() => {
     const el = sentinel.current;
     if (!el || !hasMore || q || loading || failed) return;
-    const io = new IntersectionObserver((entries) => entries[0].isIntersecting && void loadMore(), { rootMargin: "400px" });
+    const io = new IntersectionObserver((entries) => entries[0].isIntersecting && void loadMore(), {
+      rootMargin: "400px",
+    });
     io.observe(el);
     return () => io.disconnect();
   });
@@ -189,7 +193,9 @@ export function MemoJournal({
             >
               {onlyStars && <Star className={cn("size-4", favorites && "fill-amber-400 text-amber-500")} />}
               {onlyStars ? "收藏" : "全部"}
-              <span className="text-xs text-muted tabular-nums">{onlyStars ? stats.favorites : stats.count}</span>
+              <span className="text-xs text-muted tabular-nums">
+                {onlyStars ? stats.favorites : stats.count}
+              </span>
             </button>
           ))}
         </div>
@@ -197,7 +203,8 @@ export function MemoJournal({
       </div>
       {results && (
         <p role="status" className="mt-3 px-1 text-xs wrap-anywhere text-muted">
-          找到 {shown.length} 条包含「{q}」的{favorites ? "收藏" : "记录"}{results.length >= 100 && "（只显示最近 100 条）"}
+          找到 {shown.length} 条包含「{q}」的{favorites ? "收藏" : "记录"}
+          {results.length >= 100 && "（只显示最近 100 条）"}
         </p>
       )}
 
@@ -242,12 +249,19 @@ export function MemoJournal({
 
       {!q && hasMore && (
         <div ref={sentinel} className="flex justify-center py-6">
-          <button type="button" onClick={loadMore} disabled={loading} className="rounded-xl px-4 py-2 text-sm text-muted transition hover:bg-surface-2 hover:text-foreground">
+          <button
+            type="button"
+            onClick={loadMore}
+            disabled={loading}
+            className="rounded-xl px-4 py-2 text-sm text-muted transition hover:bg-surface-2 hover:text-foreground"
+          >
             {loading ? "加载中…" : failed ? "重试加载" : "加载更早的记录"}
           </button>
         </div>
       )}
-      {!q && !hasMore && shown.length > 0 && <p className="py-8 text-center text-xs text-muted/70">— 已经到最早的一条了 —</p>}
+      {!q && !hasMore && shown.length > 0 && (
+        <p className="py-8 text-center text-xs text-muted/70">— 已经到最早的一条了 —</p>
+      )}
     </div>
   );
 }
@@ -267,11 +281,22 @@ function DayBlock({ day, query, actions }: { day: DayGroup; query: string; actio
         className="group flex items-center py-2"
         title="打开这一天"
       >
-        <span className="order-1 ml-3 text-xl sm:order-none sm:ml-0 sm:w-[4.25rem] sm:pr-4 sm:text-right sm:text-2xl leading-none font-semibold tabular-nums tracking-tight">{d.getDate()}</span>
-        <span className={cn("ml-px sm:-ml-[7px] size-3.5 shrink-0 rounded-full border-2 bg-background", tag === "今天" ? "border-primary" : "border-muted/50")} />
+        <span className="order-1 ml-3 text-xl sm:order-none sm:ml-0 sm:w-[4.25rem] sm:pr-4 sm:text-right sm:text-2xl leading-none font-semibold tabular-nums tracking-tight">
+          {d.getDate()}
+        </span>
+        <span
+          className={cn(
+            "ml-px sm:-ml-[7px] size-3.5 shrink-0 rounded-full border-2 bg-background",
+            tag === "今天" ? "border-primary" : "border-muted/50",
+          )}
+        />
         <span className="order-2 ml-2 flex items-center gap-2 text-sm sm:ml-4">
           <span className="font-medium">{WEEKDAYS[d.getDay()]}</span>
-          {tag && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{tag}</span>}
+          {tag && (
+            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+              {tag}
+            </span>
+          )}
           <span className="text-xs text-muted">{day.memos.length} 条</span>
           <ArrowUpRight className="size-3.5 text-muted opacity-0 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />
         </span>
@@ -359,7 +384,8 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
       >
         {editing ? (
           <MemoEditor
-            autoFocus
+            images={memo.images}
+            autoFocus={!!memo.content}
             content={draft.content}
             onContentChange={(content) => setDraft((d) => ({ ...d, content }))}
             minute={draft.minute}
@@ -416,9 +442,14 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
                 </button>
               </div>
             </div>
-            <p className="text-[15px] leading-[1.8] wrap-anywhere whitespace-pre-wrap sm:pr-28 sm:text-base sm:leading-[1.8]">
-              <Highlight text={memo.content} query={query} />
-            </p>
+            {memo.content && (
+              <p className="text-[15px] leading-[1.8] wrap-anywhere whitespace-pre-wrap sm:pr-28 sm:text-base sm:leading-[1.8]">
+                <Highlight text={memo.content} query={query} />
+              </p>
+            )}
+            <div className={cn(!memo.content && "sm:pt-6")}>
+              <MemoGallery images={memo.images} />
+            </div>
           </>
         )}
       </div>
@@ -453,7 +484,19 @@ function Composer() {
   const [content, setContent] = useState("");
   const [minute, setMinute] = useState(0);
 
+  const [files, setFiles] = useState<File[]>([]);
+  function attach(files: File[]) {
+    const error = checkFiles(files, 0);
+    if (error) {
+      alert(error);
+      return;
+    }
+    setFiles(files);
+    setMinute(nowMinute());
+    setOpen(true);
+  }
   function show() {
+    setFiles([]);
     setMinute(nowMinute());
     setOpen(true);
   }
@@ -461,6 +504,7 @@ function Composer() {
   // 快捷键 M（正在输入时不触发）
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (document.querySelector(".pswp")) return;
       const t = e.target as HTMLElement;
       if (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)) return;
       if (e.key.toLowerCase() === "m" && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -469,13 +513,29 @@ function Composer() {
         setOpen(true);
       }
     }
+    function paste(e: ClipboardEvent) {
+      if (
+        open ||
+        !e.clipboardData?.files.length ||
+        document.querySelector(".pswp") ||
+        (e.target instanceof HTMLElement && e.target.closest("textarea,input,[contenteditable]"))
+      )
+        return;
+      e.preventDefault();
+      attach(Array.from(e.clipboardData.files));
+    }
+    window.addEventListener("paste", paste);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("paste", paste);
+    };
+  }, [open]);
 
   async function save(d: MemoDraft) {
     await callApi("/memos", "POST", d);
     setContent("");
+    setFiles([]);
     setOpen(false);
     router.refresh();
   }
@@ -488,7 +548,9 @@ function Composer() {
       transition={{ type: "spring", stiffness: 420, damping: 40 }}
       className={cn(
         "min-w-0 sm:flex-1 overflow-hidden rounded-2xl border bg-surface transition-[border-color,box-shadow]",
-        open ? "border-primary/40 shadow-pop ring-4 ring-primary/10" : "border-border/70 shadow-card hover:border-primary/40",
+        open
+          ? "border-primary/40 shadow-pop ring-4 ring-primary/10"
+          : "border-border/70 shadow-card hover:border-primary/40",
       )}
     >
       {open ? (
@@ -496,32 +558,53 @@ function Composer() {
           <div className={cn("h-1", MEMO_GRADIENT)} />
           <div className="p-4">
             <MemoEditor
-              autoFocus
+              files={files}
+              autoFocus={!files.length}
               content={content}
               onContentChange={setContent}
               minute={minute}
               onMinuteChange={setMinute}
               dateLabel="今天"
               onSubmit={save}
-              onCancel={() => setOpen(false)}
+              onCancel={() => {
+                setFiles([]);
+                setOpen(false);
+              }}
             />
           </div>
         </motion.div>
       ) : (
-        <motion.button
-          type="button"
-          onClick={show}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.18 }}
-          className="group flex h-12 w-full items-center gap-3 pr-3 pl-2 text-left text-sm text-muted"
+        <div
+          className="flex items-center pr-1"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            attach(Array.from(e.dataTransfer.files));
+          }}
         >
-          <span className={cn("flex size-8 items-center justify-center rounded-xl text-white shadow-sm shadow-primary/30 transition group-hover:rotate-[-12deg]", MEMO_GRADIENT)}>
-            <Feather className="size-4" />
-          </span>
-          <span className="flex-1 truncate">{content.trim() ? content : "写下此刻的想法…"}</span>
-          <kbd className="hidden sm:inline rounded-md bg-surface-2 px-1.5 py-0.5 font-sans text-[10px]">M</kbd>
-        </motion.button>
+          <motion.button
+            type="button"
+            onClick={show}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.18 }}
+            className="group flex h-12 min-w-0 flex-1 items-center gap-3 pr-3 pl-2 text-left text-sm text-muted"
+          >
+            <span
+              className={cn(
+                "flex size-8 items-center justify-center rounded-xl text-white shadow-sm shadow-primary/30 transition group-hover:rotate-[-12deg]",
+                MEMO_GRADIENT,
+              )}
+            >
+              <Feather className="size-4" />
+            </span>
+            <span className="flex-1 truncate">{content.trim() ? content : "写下此刻的想法…"}</span>
+            <kbd className="hidden sm:inline rounded-md bg-surface-2 px-1.5 py-0.5 font-sans text-[10px]">
+              M
+            </kbd>
+          </motion.button>
+          <PickPhotos short add={attach} />
+        </div>
       )}
     </motion.div>
   );
@@ -530,11 +613,30 @@ function Composer() {
 function Empty({ searching, favorites }: { searching: boolean; favorites: boolean }) {
   return (
     <div className="flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-16 text-center mt-5">
-      <span className={cn("mb-4 flex size-12 items-center justify-center rounded-2xl text-white shadow-md shadow-primary/30", MEMO_GRADIENT)}>
-        {searching ? <Search className="size-5" /> : favorites ? <Star className="size-5" /> : <Feather className="size-5" />}
+      <span
+        className={cn(
+          "mb-4 flex size-12 items-center justify-center rounded-2xl text-white shadow-md shadow-primary/30",
+          MEMO_GRADIENT,
+        )}
+      >
+        {searching ? (
+          <Search className="size-5" />
+        ) : favorites ? (
+          <Star className="size-5" />
+        ) : (
+          <Feather className="size-5" />
+        )}
       </span>
-      <p className="text-sm font-medium">{searching ? "没有找到匹配的记录" : favorites ? "还没有收藏" : "还没有 Moments"}</p>
-      <p className="mt-1 text-xs text-muted">{searching ? "换个关键词试试" : favorites ? "点记录上的星标，把喜欢的瞬间留在这里" : "点上面的输入框，写下第一个想法"}</p>
+      <p className="text-sm font-medium">
+        {searching ? "没有找到匹配的记录" : favorites ? "还没有收藏" : "还没有 Moments"}
+      </p>
+      <p className="mt-1 text-xs text-muted">
+        {searching
+          ? "换个关键词试试"
+          : favorites
+          ? "点记录上的星标，把喜欢的瞬间留在这里"
+          : "点上面的输入框，写下第一个想法"}
+      </p>
     </div>
   );
 }

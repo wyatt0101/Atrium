@@ -17,7 +17,7 @@ import {
 import { hasFinancePin } from "@/core/finance/pin";
 import { FinanceDownload } from "@/core/finance/pin-ui";
 import { requireUser } from "@/core/auth/current-user";
-import { backupSummary, isPersonalInstance } from "@/core/data/backups";
+import { imageUsage, backupSummary, isPersonalInstance } from "@/core/data/backups";
 import { personalCounts } from "@/core/data/personal";
 import { Card, cn, PageHeader } from "@/core/ui";
 import { Refresh } from "./refresh";
@@ -72,9 +72,7 @@ function Personal({ counts, pin }: { counts: ReturnType<typeof personalCounts>; 
         <Files className="size-[18px] text-primary" />
         个人导出
       </h2>
-      <p className="mt-1.5 text-xs leading-relaxed text-muted">
-        仅包含当前账号的记录，按模块下载 JSON 文件。
-      </p>
+      <p className="mt-1.5 text-xs leading-relaxed text-muted">仅包含当前账号的记录，按模块下载 JSON 文件。</p>
       <div className="mt-3 divide-y divide-border/60">
         {items.map(({ name, Icon, color, detail, href }) => (
           <div key={name} className="flex items-center gap-3 py-4 last:pb-0">
@@ -193,7 +191,7 @@ function History({ summary, pin }: { summary: Summary; pin: boolean }) {
             ? "bg-success/10 text-success"
             : status === "empty"
             ? "bg-surface-2 text-muted"
-            : "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+            : "bg-amber-500/10 text-amber-700 dark:text-amber-400",
         )}
       >
         <div className="flex items-center gap-2 font-medium">
@@ -238,6 +236,7 @@ function History({ summary, pin }: { summary: Summary; pin: boolean }) {
 async function Content() {
   const user = await requireUser();
   const counts = personalCounts(user.id);
+  const usage = await imageUsage(user.id).catch(() => null);
   const pin = hasFinancePin(user.id);
   const personal = isPersonalInstance(user);
   const summary = personal
@@ -262,6 +261,33 @@ async function Content() {
               <p role="alert">无法读取备份信息，请检查数据目录后刷新。</p>
             </Card>
           ))}
+        <Card className="space-y-3">
+          <h2 className="flex items-center gap-2 font-semibold">
+            <Feather size={18} className="text-primary" /> Moments 图片
+          </h2>
+          {usage ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[
+                ["已发布", usage.count + " 张"],
+                ["原图", size(usage.original)],
+                ["缩略图", size(usage.thumb)],
+                ["兼容预览", size(usage.preview)],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-xl bg-surface-2 px-4 py-3">
+                  <div className="text-xs text-muted">{label}</div>
+                  <div className="mt-1 font-semibold tabular-nums">{value}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p role="alert" className="text-sm text-danger">
+              图片文件缺失或无法读取，请检查上传目录。
+            </p>
+          )}
+          <p className="text-xs leading-relaxed text-muted">
+            完整备份包含原图。历史数据库和 JSON 不含图片文件。移除的图片在服务器保留 30 天，不计入上方统计。
+          </p>
+        </Card>
         <div className={cn("grid min-w-0 gap-5", summary && "lg:grid-cols-2")}>
           <Personal counts={counts} pin={pin} />
           {summary && <History summary={summary} pin={pin} />}

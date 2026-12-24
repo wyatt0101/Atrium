@@ -2,6 +2,8 @@
 // 规则：每个函数第一个参数都是 userId，所有查询都带上 user_id 条件。
 import { and, asc, desc, eq, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/core/db/client";
+import { linkImages, withImages } from "./images";
+import type { MemoImage } from "./image-model";
 import { monthGrid, today } from "./date";
 import { dailyMemos, dailyReviews, dailyTasks, type Memo, type Task } from "./schema";
 
@@ -25,7 +27,10 @@ export function listDayTasks(userId: number, date: string) {
   // 已完成的任务归到它计划的那天（从任务池直接完成的会记到完成当天）
   const planned =
     date === today()
-      ? or(eq(dailyTasks.plannedDate, date), and(eq(dailyTasks.status, "todo"), lt(dailyTasks.plannedDate, date)))
+      ? or(
+          eq(dailyTasks.plannedDate, date),
+          and(eq(dailyTasks.status, "todo"), lt(dailyTasks.plannedDate, date)),
+        )
       : eq(dailyTasks.plannedDate, date);
   return db
     .select()
@@ -64,7 +69,8 @@ export function updateTask(userId: number, id: number, patch: TaskPatch): Task |
   if (patch.plannedDate !== undefined) {
     values.plannedDate = patch.plannedDate;
     // 换了日期，原来的时刻表位置就不再有效（除非同时给了新位置）
-    if (patch.plannedDate !== task.plannedDate && patch.scheduledStart === undefined) values.scheduledStart = null;
+    if (patch.plannedDate !== task.plannedDate && patch.scheduledStart === undefined)
+      values.scheduledStart = null;
   }
   if (patch.scheduledStart !== undefined) values.scheduledStart = patch.scheduledStart;
   if (patch.durationMin !== undefined) values.durationMin = patch.durationMin;
@@ -101,17 +107,18 @@ export const MEMO_PAGE_SIZE = 30;
 const MEMO_SEARCH_LIMIT = 100;
 
 /** 读出来的随手记一定带时间点（minute 不为空） */
-export type MemoEntry = Omit<Memo, "minute"> & { minute: number };
+export type MemoEntry = Omit<Memo, "minute"> & { minute: number; images: MemoImage[] };
 
 /** 时间线翻页的位置：上一页最后一条的 日期 + 分钟 + id */
 export type MemoCursor = { date: string; minute: number; id: number };
 
 const minuteOf = (d: Date) => d.getHours() * 60 + d.getMinutes();
-const toEntry = (m: Memo): MemoEntry => ({ ...m, minute: m.minute ?? minuteOf(m.createdAt) });
+const toEntry = (m: Memo) => ({ ...m, minute: m.minute ?? minuteOf(m.createdAt) });
 
 /** 老数据没有 minute：按创建时间（本机时区）补上。只更新 minute 为空的行，重复执行没有影响 */
 function backfillMemoMinutes(userId: number) {
-  const local = (fmt: string) => sql`CAST(strftime(${fmt}, ${dailyMemos.createdAt} / 1000, 'unixepoch', 'localtime') AS INTEGER)`;
+  const local = (fmt: string) =>
+    sql`CAST(strftime(${fmt}, ${dailyMemos.createdAt} / 1000, 'unixepoch', 'localtime') AS INTEGER)`;
   db.update(dailyMemos)
     .set({ minute: sql`${local("%H")} * 60 + ${local("%M")}` })
     .where(and(eq(dailyMemos.userId, userId), isNull(dailyMemos.minute)))
@@ -119,7 +126,10 @@ function backfillMemoMinutes(userId: number) {
 }
 
 /** 时间线：按记录时间倒序；before 是上一页最后一条的位置；q 为关键词搜索 */
-export function listMemos(userId: number, opts: { q?: string; before?: MemoCursor; limit?: number; favorites?: boolean } = {}): MemoEntry[] {
+export function listMemos(
+  userId: number,
+  opts: { q?: string; before?: MemoCursor; limit?: number; favorites?: boolean } = {},
+): MemoEntry[] {
   backfillMemoMinutes(userId);
   const conds = [eq(dailyMemos.userId, userId)];
   if (opts.favorites) conds.push(eq(dailyMemos.favorite, true));
@@ -137,26 +147,32 @@ export function listMemos(userId: number, opts: { q?: string; before?: MemoCurso
     const escaped = opts.q.replace(/[\\%_]/g, (c) => `\\${c}`);
     conds.push(sql`${dailyMemos.content} LIKE ${`%${escaped}%`} ESCAPE '\\'`);
   }
-  return db
-    .select()
-    .from(dailyMemos)
-    .where(and(...conds))
-    .orderBy(desc(dailyMemos.date), desc(dailyMemos.minute), desc(dailyMemos.id))
-    .limit(opts.limit ?? (opts.q ? MEMO_SEARCH_LIMIT : MEMO_PAGE_SIZE))
-    .all()
-    .map(toEntry);
+  return withImages(
+    userId,
+    db
+      .select()
+      .from(dailyMemos)
+      .where(and(...conds))
+      .orderBy(desc(dailyMemos.date), desc(dailyMemos.minute), desc(dailyMemos.id))
+      .limit(opts.limit ?? (opts.q ? MEMO_SEARCH_LIMIT : MEMO_PAGE_SIZE))
+      .all()
+      .map(toEntry),
+  );
 }
 
 /** 某一天的随手记，按时间先后 */
 export function listMemosOfDay(userId: number, date: string): MemoEntry[] {
   backfillMemoMinutes(userId);
-  return db
-    .select()
-    .from(dailyMemos)
-    .where(and(eq(dailyMemos.userId, userId), eq(dailyMemos.date, date)))
-    .orderBy(asc(dailyMemos.minute), asc(dailyMemos.id))
-    .all()
-    .map(toEntry);
+  return withImages(
+    userId,
+    db
+      .select()
+      .from(dailyMemos)
+      .where(and(eq(dailyMemos.userId, userId), eq(dailyMemos.date, date)))
+      .orderBy(asc(dailyMemos.minute), asc(dailyMemos.id))
+      .all()
+      .map(toEntry),
+  );
 }
 
 /** 总条数、记录过的天数（总览页顶部显示） */
@@ -174,34 +190,54 @@ export function memoStats(userId: number) {
 }
 
 /** 新建随手记：不传日期/时间就是“此刻” */
-export function createMemo(userId: number, input: { content: string; date?: string; minute?: number }): MemoEntry {
-  const now = new Date();
-  const row = db
-    .insert(dailyMemos)
-    .values({ userId, content: input.content, date: input.date ?? today(), minute: input.minute ?? minuteOf(now) })
-    .returning()
-    .get();
-  return toEntry(row);
+export function createMemo(
+  userId: number,
+  input: { content: string; date?: string; minute?: number; imageIds?: string[] },
+): MemoEntry {
+  return db.transaction((tx) => {
+    const now = new Date();
+    const row = tx
+      .insert(dailyMemos)
+      .values({
+        userId,
+        content: input.content,
+        date: input.date ?? today(),
+        minute: input.minute ?? minuteOf(now),
+      })
+      .returning()
+      .get();
+    linkImages(userId, row.id, input.imageIds, row.content);
+    return withImages(userId, [toEntry(row)])[0];
+  });
 }
 
-export type MemoPatch = Partial<Pick<MemoEntry, "content" | "minute" | "favorite">>;
+export type MemoPatch = Partial<Pick<MemoEntry, "content" | "minute" | "favorite">> & { imageIds?: string[] };
 
 export function updateMemo(userId: number, id: number, patch: MemoPatch): MemoEntry | undefined {
-  const row = db
-    .update(dailyMemos)
-    .set({ ...patch, updatedAt: new Date() })
-    .where(and(eq(dailyMemos.userId, userId), eq(dailyMemos.id, id)))
-    .returning()
-    .get();
-  return row && toEntry(row);
+  return db.transaction((tx) => {
+    const { imageIds, ...changes } = patch;
+    const row = tx
+      .update(dailyMemos)
+      .set({ ...changes, updatedAt: new Date() })
+      .where(and(eq(dailyMemos.userId, userId), eq(dailyMemos.id, id)))
+      .returning()
+      .get();
+    if (!row) return;
+    linkImages(userId, id, imageIds, row.content);
+    return withImages(userId, [toEntry(row)])[0];
+  });
 }
 
 export function deleteMemo(userId: number, id: number) {
-  const res = db
-    .delete(dailyMemos)
-    .where(and(eq(dailyMemos.userId, userId), eq(dailyMemos.id, id)))
-    .run();
-  return res.changes > 0;
+  return db.transaction((tx) => {
+    linkImages(userId, id, [], "", true);
+    return (
+      tx
+        .delete(dailyMemos)
+        .where(and(eq(dailyMemos.userId, userId), eq(dailyMemos.id, id)))
+        .run().changes > 0
+    );
+  });
 }
 
 // ───────────────────────── 复盘与总结 ─────────────────────────
@@ -239,7 +275,12 @@ export function getDaySummary(userId: number, date: string) {
 
 // ───────────────────────── 日历（月视图） ─────────────────────────
 
-export type CalendarTask = { id: number; title: string; status: "todo" | "done"; scheduledStart: number | null };
+export type CalendarTask = {
+  id: number;
+  title: string;
+  status: "todo" | "done";
+  scheduledStart: number | null;
+};
 export type DayStat = { tasks: CalendarTask[] };
 
 /** 日历网格（含前后月份补齐的日期）里每一天的任务 */
@@ -251,9 +292,17 @@ export function getMonthSummary(userId: number, month: string): Record<string, D
   const stat = (d: string) => (stats[d] ??= { tasks: [] });
 
   const tasks = db
-    .select({ id: dailyTasks.id, title: dailyTasks.title, status: dailyTasks.status, scheduledStart: dailyTasks.scheduledStart, plannedDate: dailyTasks.plannedDate })
+    .select({
+      id: dailyTasks.id,
+      title: dailyTasks.title,
+      status: dailyTasks.status,
+      scheduledStart: dailyTasks.scheduledStart,
+      plannedDate: dailyTasks.plannedDate,
+    })
     .from(dailyTasks)
-    .where(and(eq(dailyTasks.userId, userId), gte(dailyTasks.plannedDate, first), lte(dailyTasks.plannedDate, last)))
+    .where(
+      and(eq(dailyTasks.userId, userId), gte(dailyTasks.plannedDate, first), lte(dailyTasks.plannedDate, last)),
+    )
     .orderBy(asc(sql`coalesce(${dailyTasks.scheduledStart}, 100000)`), asc(dailyTasks.id))
     .all();
   for (const { plannedDate, ...t } of tasks) stat(plannedDate!).tasks.push(t);

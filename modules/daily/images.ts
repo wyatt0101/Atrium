@@ -1,0 +1,121 @@
+import type Database from "better-sqlite3";
+import { and, asc, eq, inArray, isNull, isNotNull, sql } from "drizzle-orm";
+import { db } from "@/core/db/client";
+import { dailyMemoImages as images } from "./schema";
+import { hasImageTable } from "./image-schema";
+import { MAX_IMAGES, type MemoImage, type ImageFormat } from "./image-model";
+
+export type ImageRow = typeof images.$inferSelect;
+export class ImageError extends Error {
+  constructor(message: string, readonly status = 400) {
+    super(message);
+  }
+}
+
+export function imageInfo(row: ImageRow): MemoImage {
+  const { id, name, width, height, bytes, path } = row;
+  return { id, name, width: width!, height: height!, bytes, format: path.split(".").at(-1) as ImageFormat };
+}
+
+export function imagePaths(path: string) {
+  const stem = path.replace(/\.[^.]+$/, "");
+  return {
+    original: path,
+    thumb: stem + "-thumb.webp",
+    preview: path.endsWith(".heic") ? stem + "-preview.webp" : undefined,
+  };
+}
+
+export function withImages<T extends { id: number }>(uid: number, memos: T[], all = false) {
+  const grouped = new Map<number, MemoImage[]>();
+  if (memos.length && hasImageTable(db.$client)) {
+    const rows = db
+      .select()
+      .from(images)
+      .where(
+        and(
+          eq(images.userId, uid),
+          isNull(images.deletedAt),
+          all
+            ? isNotNull(images.memoId)
+            : inArray(
+                images.memoId,
+                memos.map((m) => m.id),
+              ),
+        ),
+      )
+      .orderBy(asc(images.position))
+      .all();
+    for (const row of rows) {
+      const list = grouped.get(row.memoId!) ?? [];
+      list.push(imageInfo(row));
+      grouped.set(row.memoId!, list);
+    }
+  }
+  return memos.map((m) => ({ ...m, images: grouped.get(m.id) ?? [] }));
+}
+
+export function imageIds(value: unknown): string[] | undefined {
+  if (value === undefined) return;
+  if (
+    !Array.isArray(value) ||
+    value.length > MAX_IMAGES ||
+    new Set(value).size !== value.length ||
+    !value.every((id) => typeof id === "string" && /^[a-f0-9-]{36}$/.test(id))
+  )
+    throw new ImageError("每条记录最多 9 张图片，不能重复");
+  return value;
+}
+
+// 在创建、编辑或删除 Moment 的同一个 SQLite 事务内调用。
+export function linkImages(
+  uid: number,
+  memoId: number,
+  ids: string[] | undefined,
+  content: string,
+  deleting = false,
+) {
+  const installed = hasImageTable(db.$client);
+  const owns = and(eq(images.userId, uid), eq(images.memoId, memoId), isNull(images.deletedAt));
+  const existing = installed ? db.select({ id: images.id }).from(images).where(owns).all() : [];
+  if (!deleting && !content.trim() && !(ids?.length ?? existing.length))
+    throw new ImageError("请添加文字或图片");
+  if (ids === undefined) return;
+  if (ids.length && !installed) throw new ImageError("请重新上传图片");
+  const removed = existing.map((r) => r.id).filter((id) => !ids.includes(id));
+  if (removed.length)
+    db.update(images)
+      .set({ memoId: null, deletedAt: Date.now() })
+      .where(and(owns, inArray(images.id, removed)))
+      .run();
+  for (const [position, id] of ids.entries()) {
+    const { changes } = db
+      .update(images)
+      .set({ memoId, position })
+      .where(
+        and(
+          eq(images.userId, uid),
+          eq(images.id, id),
+          isNull(images.deletedAt),
+          isNotNull(images.sha256),
+          sql`(${images.memoId} = ${memoId} OR (${images.memoId} IS NULL AND ${images.createdAt} > ${
+            Date.now() - 86400000
+          }))`,
+        ),
+      )
+      .run();
+    if (!changes) throw new ImageError("图片已失效或不可用，请重新选择");
+  }
+}
+
+// 备份从快照取清单，避免把暂存或已移除的文件加入 ZIP。
+export function publishedFiles(source: Database.Database, uid: number) {
+  if (!hasImageTable(source)) return [];
+  return source
+    .prepare(
+      `SELECT i.id, i.path, i.bytes, i.sha256 FROM daily_memo_images i
+    JOIN daily_memos m ON m.id=i.memo_id AND i.user_id=m.user_id
+    WHERE i.user_id=? AND i.deleted_at IS NULL ORDER BY i.memo_id, i.position`,
+    )
+    .all(uid) as { id: string; path: string; bytes: number; sha256: string }[];
+}

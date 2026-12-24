@@ -1,6 +1,7 @@
 import { count, desc, eq } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { dailyMemos, dailyReviews, dailyTasks, dailyTimeEntries } from "@/modules/daily/schema";
+import { withImages, publishedFiles } from "@/modules/daily/images";
 import { transactions } from "@/modules/finance/schema";
 
 export function personalCounts(userId: number) {
@@ -24,7 +25,18 @@ export function personalExport(userId: number, resource: "moments" | "daily") {
       .where(eq(dailyMemos.userId, userId))
       .orderBy(desc(dailyMemos.date), desc(dailyMemos.minute), desc(dailyMemos.id))
       .all();
-    return { ...meta, moments };
+    const paths = new Map(publishedFiles(db.$client, userId).map((f) => [f.id, f]));
+    return {
+      ...meta,
+      version: 2,
+      moments: withImages(userId, moments, true).map((m) => ({
+        ...m,
+        images: m.images.map((image) => {
+          const file = paths.get(image.id)!;
+          return { ...image, path: "uploads/" + file.path, sha256: file.sha256 };
+        }),
+      })),
+    };
   }
   return db.transaction((tx) => ({
     ...meta,

@@ -7,6 +7,9 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { ZipFile } from "yazl";
 import { db, dbPath } from "@/core/db/client";
+import { publishedFiles, imagePaths } from "@/modules/daily/images";
+import { hasImageTable } from "@/modules/daily/image-schema";
+import { folderFor } from "@/modules/daily/image-files";
 import type { User } from "@/core/module-types";
 
 // 个人实例无需额外配置。对实际要下载的副本也做一次检查，防止旧备份包含其他账号。
@@ -23,11 +26,40 @@ const uploads = join(dirname(dbPath), "uploads");
 const historyDir = () => resolve(process.env.ATRIUM_BACKUP_DIR?.trim() || "/opt/atrium-backups");
 const filePattern = /^atrium-(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})\.db$/;
 
-type Attachment = { path: string; bytes: number };
+type Attachment = { path: string; bytes: number; sha256?: string };
 type Snapshot = { name: string; bytes: number; capturedAt: number };
 
-async function attachments() {
+async function momentFiles(source: Database.Database, uid: number) {
   const files: Attachment[] = [];
+  for (const image of publishedFiles(source, uid)) {
+    if (!image.path.startsWith("moments/" + uid + "/")) throw new Error("图片目录不匹配");
+    for (const path of Object.values(imagePaths(image.path))) {
+      if (!path) continue;
+      const info = await lstat(await folderFor(path));
+      const original = path === image.path;
+      if (!info.isFile() || info.nlink !== 1 || !info.size || (original && info.size !== image.bytes))
+        throw new Error("附件校验失败");
+      files.push({ path, bytes: info.size, sha256: original ? image.sha256 : undefined });
+    }
+  }
+  return files;
+}
+
+export async function imageUsage(uid: number) {
+  const files = await momentFiles(db.$client, uid);
+  const usage = { count: 0, original: 0, thumb: 0, preview: 0 };
+  for (const file of files) {
+    if (file.sha256) {
+      usage.count++;
+      usage.original += file.bytes;
+    } else if (file.path.endsWith("-thumb.webp")) usage.thumb += file.bytes;
+    else usage.preview += file.bytes;
+  }
+  return usage;
+}
+
+async function attachments(source: Database.Database, uid: number) {
+  const files = await momentFiles(source, uid);
   async function walk(relative: string) {
     const folder = join(uploads, relative);
     const info = await lstat(folder);
@@ -35,18 +67,20 @@ async function attachments() {
     for (const item of await readdir(folder, { withFileTypes: true })) {
       if (item.name.startsWith(".") || item.name.includes("\\") || item.isSymbolicLink()) continue;
       const path = join(relative, item.name);
+      // 数字账号子目录只按 SQLite 快照白名单读取，保留旧版普通附件的兼容性。
+      if (relative === "moments" && /^\d+$/.test(item.name)) continue;
       if (item.isDirectory()) await walk(path);
-      if (item.isFile()) files.push({ path, bytes: (await lstat(join(uploads, path))).size });
+      if (item.isFile()) {
+        const info = await lstat(join(uploads, path));
+        if (info.nlink === 1 && info.isFile()) files.push({ path, bytes: info.size });
+      }
     }
   }
   try {
     await walk("");
   } catch (error) {
     // 未启用图片功能时 uploads 可以不存在，遍历中缺文件则不能生成残缺的备份。
-    if (
-      (error as NodeJS.ErrnoException).code !== "ENOENT" ||
-      (error as NodeJS.ErrnoException).path !== uploads
-    )
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || (error as NodeJS.ErrnoException).path !== uploads)
       throw error;
   }
   return files;
@@ -76,7 +110,8 @@ export async function backupSummary() {
   const databaseBytes =
     Number(source.pragma("page_count", { simple: true })) *
     Number(source.pragma("page_size", { simple: true }));
-  const [files, saved] = await Promise.all([attachments().catch(() => null), history()]);
+  const uid = source.prepare("SELECT id FROM users LIMIT 1").pluck().get() as number;
+  const [files, saved] = await Promise.all([attachments(source, uid).catch(() => null), history()]);
   const latest = saved.snapshots[0];
   const age = latest ? Date.now() - latest.capturedAt : null;
   const status = saved.unavailable
@@ -109,35 +144,55 @@ function verify(path: string, user: User) {
   }
 }
 
-async function pack(snapshot: string, output: string) {
-  const files = await attachments();
+async function pack(snapshot: string, user: User) {
+  const source = new Database(snapshot, { fileMustExist: true });
+  let files: Attachment[];
+  try {
+    if (!belongsTo(source, user)) throw new BackupError("该备份包含其他账号", 403);
+    if (hasImageTable(source))
+      source.exec("DELETE FROM daily_memo_images WHERE memo_id IS NULL OR deleted_at IS NOT NULL");
+    files = await attachments(source, user.id);
+  } finally {
+    source.close();
+  }
+  verify(snapshot, user);
   const manifest = {
     format: "atrium",
-    version: 1,
+    version: 2,
     createdAt: new Date().toISOString(),
     database: { path: "app.db", bytes: (await stat(snapshot)).size, integrityCheck: "ok" },
-    uploads: files.map(({ path, bytes }) => ({ path: "uploads/" + path, bytes })),
+    uploads: files.map(({ path, bytes, sha256 }) => ({ path: "uploads/" + path, bytes, sha256 })),
   };
   const zip = new ZipFile();
   const stream = zip.outputStream as Readable;
+  let active: Readable | undefined;
+  stream.once("close", () => active?.destroy());
   zip.on("error", (error) => stream.destroy(error));
-  zip.addFile(snapshot, "app.db", { mode: 0o100600 });
-  zip.addBuffer(Buffer.from(JSON.stringify(manifest, null, 2)), "manifest.json");
-  zip.addEmptyDirectory("uploads/");
-  for (const file of files) {
-    zip.addReadStreamLazy("uploads/" + file.path, { size: file.bytes, compress: false }, (next) => {
-      open(join(uploads, file.path), constants.O_RDONLY | constants.O_NOFOLLOW).then(
+  // 所有条目大小已知，ZIP 直接交给浏览器，避免在服务器上再落一份完整压缩包。
+  function add(path: string, name: string, size: number) {
+    zip.addReadStreamLazy(name, { mode: 0o100600, size, compress: false }, (next) => {
+      open(path, constants.O_RDONLY | constants.O_NOFOLLOW).then(
         (handle) => {
-          const reader = handle.createReadStream();
-          reader.on("error", (error) => stream.destroy(error));
-          next(null, reader);
+          if (stream.destroyed) {
+            void handle.close();
+            return;
+          }
+          active = handle.createReadStream();
+          active.on("error", (error) => stream.destroy(error));
+          next(null, active);
         },
         (error) => stream.destroy(error),
       );
     });
   }
-  zip.end();
-  await pipeline(stream, createWriteStream(output, { mode: 0o600 }));
+  add(snapshot, "app.db", manifest.database.bytes);
+  zip.addBuffer(Buffer.from(JSON.stringify(manifest, null, 2)), "manifest.json", { compress: false });
+  zip.addEmptyDirectory("uploads/");
+  for (const file of files) add(join(uploads, file.path), "uploads/" + file.path, file.bytes);
+  const bytes = await new Promise<number>((resolve) =>
+    zip.end({ forceZip64Format: false, comment: "" }, (length = -1) => resolve(length)),
+  );
+  return { bytes, stream };
 }
 
 export class BackupError extends Error {
@@ -158,7 +213,7 @@ export async function prepareDownload(user: User, name?: string) {
   try {
     dir = await mkdtemp(join(tmpdir(), "atrium-download-"));
     const snapshot = join(dir, "app.db");
-    const output = name ? snapshot : join(dir, "atrium.zip");
+
     if (name) {
       const item = (await history()).snapshots.find((s) => s.name === name);
       if (!item) throw new BackupError("未找到该历史备份", 404);
@@ -168,10 +223,10 @@ export async function prepareDownload(user: User, name?: string) {
       // 从应用正在使用的连接在线备份。重新按路径打开可能读到另一代 WAL 文件。
       await db.$client.backup(snapshot);
     }
-    verify(snapshot, user);
-    if (!name) await pack(snapshot, output);
-    const bytes = (await stat(output)).size;
-    const stream = createReadStream(output);
+    if (name) verify(snapshot, user);
+    const { bytes, stream } = name
+      ? { bytes: (await stat(snapshot)).size, stream: createReadStream(snapshot) }
+      : await pack(snapshot, user);
     // Web 流被取消时也会关闭文件并清理私有临时目录。
     const folder = dir;
     stream.once("close", () => void rm(folder, { recursive: true, force: true }).catch(console.error));
