@@ -4,7 +4,7 @@
 import { ArrowUpRight, Feather, Pencil, Search, Star, Trash2, X } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/core/ui";
 import { addDays, formatMinutes, nowMinute, today } from "../date";
@@ -485,6 +485,19 @@ function Composer() {
   const [minute, setMinute] = useState(0);
 
   const [files, setFiles] = useState<File[]>([]);
+  const compose = useSearchParams().get("compose") === "1";
+  useEffect(() => {
+    if (!compose) return;
+    const frame = requestAnimationFrame(() => {
+      if (!open) {
+        setMinute(nowMinute());
+        setOpen(true);
+      }
+      // 只在点击首页快捷入口时展开一次，刷新页面不会再自动打开。
+      window.history.replaceState(null, "", "/m/daily/memos");
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [compose, open]);
   function attach(files: File[]) {
     const error = checkFiles(files, 0);
     if (error) {

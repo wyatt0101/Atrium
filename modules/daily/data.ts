@@ -286,9 +286,11 @@ export type DayStat = { tasks: CalendarTask[] };
 /** 日历网格（含前后月份补齐的日期）里每一天的任务 */
 export function getMonthSummary(userId: number, month: string): Record<string, DayStat> {
   const grid = monthGrid(month);
-  const first = grid[0];
-  const last = grid[grid.length - 1];
-  const stats: Record<string, DayStat> = {};
+  return calendarRange(userId, grid[0], grid[grid.length - 1]);
+}
+
+export function calendarRange(userId: number, first: string, last: string) {
+  const stats: Record<string, { tasks: (CalendarTask & { durationMin: number })[] }> = {};
   const stat = (d: string) => (stats[d] ??= { tasks: [] });
 
   const tasks = db
@@ -297,6 +299,7 @@ export function getMonthSummary(userId: number, month: string): Record<string, D
       title: dailyTasks.title,
       status: dailyTasks.status,
       scheduledStart: dailyTasks.scheduledStart,
+      durationMin: dailyTasks.durationMin,
       plannedDate: dailyTasks.plannedDate,
     })
     .from(dailyTasks)

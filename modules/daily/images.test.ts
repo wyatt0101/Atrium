@@ -34,6 +34,7 @@ test("Moments 原图分块上传、账号隔离、编辑、回收和 ZIP 恢复"
   });
   const { api } = await import("./api");
   const { listMemos, listMemosOfDay } = await import("./data");
+  const { photoArchive } = await import("./images");
   const { collectImages } = await import("./image-files");
   const { prepareDownload, imageUsage } = await import("@/core/data/backups");
   const { personalExport } = await import("@/core/data/personal");
@@ -112,7 +113,14 @@ test("Moments 原图分块上传、账号隔离、编辑、回收和 ZIP 恢复"
     listMemos(1, { favorites: true, q: "图文" })[0].images.map((i) => i.id),
     [second, id],
   );
+  const wall = photoArchive(1, "2026-01", 1);
+  assert.deepEqual(wall.months, [{ key: "2026-01", count: 2 }]);
+  assert.deepEqual(wall.photos.map((p) => p.id), [second, id]);
+  assert.equal(wall.photos[0].favorite, true);
+  assert.equal(photoArchive(1, "2026-02", 1).photos.length, 0);
+  assert.equal(photoArchive(2, "all", 1).total, 0);
   await patch({ imageIds: [id] });
+  assert.equal(photoArchive(1, "all", 1).total, 1);
   assert.equal((await get(second)).status, 404);
   assert.equal((await imageUsage(1)).original, png.length);
   assert(JSON.stringify(personalExport(1, "moments")).includes(createHash("sha256").update(png).digest("hex")));
@@ -128,6 +136,7 @@ test("Moments 原图分块上传、账号隔离、编辑、回收和 ZIP 恢复"
   restored.close();
   const cleanupPath = join(dir, "uploads", originals[0]);
   await call("DELETE", "memos/" + entry.id);
+  assert.equal(photoArchive(1, "all", 1).total, 0);
   assert.equal((await get(id)).status, 404);
   await collectImages(Date.now() + 2 * 86400000);
   assert(existsSync(cleanupPath));

@@ -15,6 +15,7 @@ import {
   type CollisionDetection,
   type DragStartEvent,
 } from "@dnd-kit/core";
+import Link from "next/link";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, GripVertical, Inbox, Minus, Move, Plus, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
@@ -308,7 +309,8 @@ export function MonthCalendar({
             </div>
           </div>
 
-          <p className="text-sm text-muted">
+          <div className="flex items-center justify-between gap-2">
+          <p className="text-xs sm:text-sm text-muted">
             本月完成 <b className="text-foreground">{sum.done}</b>/{sum.total} 个任务
             <span className="ml-3 hidden items-center gap-3 align-middle text-xs lg:inline-flex">
               <Legend className="border-accent">待安排</Legend>
@@ -317,6 +319,8 @@ export function MonthCalendar({
             </span>
             <span className="ml-3 hidden text-xs xl:inline">· ← → 切换月份 · 拖动任务到其他日期，停在 ◀ ▶ 上可跨月 · P 键开关任务池</span>
           </p>
+          <Link href={"/m/daily/week/" + (month === monthOf(today) ? today : month + "-01")} className="shrink-0 rounded-xl bg-primary/10 px-3 py-2 text-xs font-medium text-primary transition hover:bg-primary/20 active:scale-95 sm:text-sm">周视图</Link>
+          </div>
 
           <div className="grid grid-cols-7 gap-1 text-center sm:gap-2 text-xs font-medium text-muted">
             {WEEKDAYS.map((w, i) => (

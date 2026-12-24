@@ -60,6 +60,17 @@ export function addMonths(month: string, n: number) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 }
 
+export function weekDates(date: string) {
+  const offset = (new Date(date + "T00:00:00").getDay() + 6) % 7;
+  return Array.from({ length: 7 }, (_, i) => addDays(date, i - offset));
+}
+
+export const weekdays = ["一", "二", "三", "四", "五", "六", "日"];
+
+export function shortDate(date: string) {
+  return Number(date.slice(5, 7)) + "月" + Number(date.slice(8)) + "日";
+}
+
 /** 日历网格：从包含 1 号那周的周一开始，共 6 周 42 天 */
 export function monthGrid(month: string) {
   const first = new Date(`${month}-01T00:00:00`);

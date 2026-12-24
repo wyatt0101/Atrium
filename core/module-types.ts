@@ -14,6 +14,10 @@ export interface ModuleContext {
   user: User;
 }
 
+export type ModulePageContext = ModuleContext & {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
 export type ModuleApiHandler = (req: Request, ctx: ModuleContext) => Response | Promise<Response>;
 
 export interface ModuleEntry {
@@ -36,7 +40,7 @@ export interface PlatformModule {
   /** 额外的入口：侧边栏和首页各多显示一项，指向 /m/<id>/<path>（例如 daily 的 Moments） */
   entries?: ModuleEntry[];
   /** 模块页面，访问 /m/<id>/... 时渲染 */
-  Page: (props: ModuleContext) => ReactNode | Promise<ReactNode>;
+  Page: (props: ModulePageContext) => ReactNode | Promise<ReactNode>;
   /** 模块接口，访问 /api/m/<id>/... 时按请求方法调用 */
   api?: Partial<Record<HttpMethod, ModuleApiHandler>>;
 }

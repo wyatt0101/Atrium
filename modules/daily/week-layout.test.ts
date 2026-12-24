@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { weekDates } from "./date";
+import { arrange, type WeekTask } from "./week-layout";
+
+test("周一至周日跨年及闰日", () => {
+  const days = weekDates("2027-01-03");
+  assert.equal(days[0], "2026-12-28");
+  assert.equal(days[6], "2027-01-03");
+  assert.deepEqual(days, weekDates(days[0]));
+  assert.equal(weekDates("2024-03-01")[3], "2024-02-29");
+});
+
+test("重叠日程并排，首尾相连时复用位置，未排程任务保留在列表", () => {
+  const task = (id: number, scheduledStart: number | null, durationMin: number): WeekTask => ({
+    id,
+    scheduledStart,
+    durationMin,
+    title: String(id),
+    status: "todo",
+  });
+  const tasks = [
+    task(2, 550, 15),
+    task(1, 540, 80),
+    task(3, 565, 15),
+    task(4, 620, 20),
+    task(5, null, 60),
+    task(6, 1425, 30),
+  ];
+  const layout = arrange(tasks);
+  assert.deepEqual(
+    layout.map((x) => [x.task.id, x.lane, x.columns]),
+    [
+      [1, 0, 2],
+      [2, 1, 2],
+      [3, 1, 2],
+      [4, 0, 1],
+      [6, 0, 1],
+    ],
+  );
+  assert.equal(layout.at(-1)?.end, 1440);
+});

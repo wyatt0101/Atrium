@@ -83,6 +83,7 @@ test("Finance 临时账本集成", async (t) => {
   execFileSync(process.execPath, ["node_modules/drizzle-kit/bin.cjs", "push"], { env: process.env });
   const { db } = await import("@/core/db/client");
   const { users } = await import("@/core/db/schema");
+  const { financialRecap } = await import("./recap");
   const { daily, save, options, ledger, remove } = await import("./data");
   const { api } = await import("./api");
   for (const username of ["甲", "乙"]) db.insert(users).values({ username, passwordHash: "test" }).run();
@@ -225,7 +226,17 @@ test("Finance 临时账本集成", async (t) => {
     assert.equal(total("2024-02-29"), 176300);
     assert.equal(total(), 187200);
     assert.equal(totals(ledger(1).entries).expense, 700);
+    const recap = financialRecap(1, template.date);
+    assert.equal(recap.items.length, 1); // 转账不计入收支
+    assert.equal(recap.expense, 700);
+    assert.equal(recap.trend.at(-1), 700);
+    assert.equal(financialRecap(2, template.date).items.length, 0);
+    assert.equal(financialRecap(1, "2023-12-31").income, 5000);
     save(1, "settings", { hidden: true });
+    const masked = financialRecap(1, template.date);
+    assert.equal(masked.items[0].amount, null);
+    assert.equal(masked.expense, null);
+    assert.deepEqual(masked.trend, []);
     assert.equal(daily(1, template.date, template.date).hidden, true);
     const view = await api.GET(new Request("http://localhost/api/m/finance/summary?month=2024-02"), {
       slug: ["summary"],

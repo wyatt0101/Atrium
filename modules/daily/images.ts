@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
-import { and, asc, eq, inArray, isNull, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/core/db/client";
-import { dailyMemoImages as images } from "./schema";
+import { dailyMemoImages as images, dailyMemos as memos } from "./schema";
 import { hasImageTable } from "./image-schema";
 import { MAX_IMAGES, type MemoImage, type ImageFormat } from "./image-model";
 
@@ -118,4 +118,45 @@ export function publishedFiles(source: Database.Database, uid: number) {
     WHERE i.user_id=? AND i.deleted_at IS NULL ORDER BY i.memo_id, i.position`,
     )
     .all(uid) as { id: string; path: string; bytes: number; sha256: string }[];
+}
+
+// 按记录日期（包括补记）排列，月份与分页都只统计当前账号已发布的图片。
+function photosFor(uid: number) {
+  return and(eq(images.userId, uid), eq(memos.userId, uid), isNull(images.deletedAt), isNotNull(images.sha256));
+}
+const recordedMonth = sql<string>`substr(${memos.date}, 1, 7)`;
+export function listPhotos(uid: number, limit: number, month = "all", offset = 0) {
+  if (!hasImageTable(db.$client)) return [];
+  return db
+    .select({ image: images, date: memos.date, minute: memos.minute, favorite: memos.favorite })
+    .from(images)
+    .innerJoin(memos, eq(memos.id, images.memoId))
+    .where(and(photosFor(uid), month === "all" ? undefined : eq(recordedMonth, month)))
+    .orderBy(desc(memos.date), desc(memos.minute), desc(memos.id), asc(images.position), asc(images.id))
+    .limit(limit)
+    .offset(offset)
+    .all()
+    .map(({ image, ...meta }) => ({ ...imageInfo(image), ...meta }));
+}
+
+export function photoArchive(uid: number, month: string, page: number) {
+  const pageSize = 60;
+  const months = hasImageTable(db.$client)
+    ? db
+        .select({ key: recordedMonth, count: sql<number>`count(*)` })
+        .from(images)
+        .innerJoin(memos, eq(memos.id, images.memoId))
+        .where(photosFor(uid))
+        .groupBy(recordedMonth)
+        .orderBy(desc(recordedMonth))
+        .all()
+    : [];
+  const total = months.reduce((sum, m) => sum + m.count, 0);
+  const count = month === "all" ? total : months.find((m) => m.key === month)?.count ?? 0;
+  return {
+    total,
+    months,
+    pages: Math.ceil(count / pageSize),
+    photos: listPhotos(uid, pageSize, month, (page - 1) * pageSize),
+  };
 }

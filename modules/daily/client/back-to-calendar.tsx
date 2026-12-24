@@ -18,6 +18,7 @@ export function saveCalendarOrigin(href: string, month: string) {
 
 /** 返回地址：如果进来时那一页日历包含这一天，就回到原地址；否则回到这一天所在的月份 */
 export function calendarHrefFor(date: string) {
+  if (typeof window !== "undefined" && window.location.pathname.endsWith("/week")) return "/m/daily/week/" + date;
   try {
     const o = JSON.parse(sessionStorage.getItem(ORIGIN_KEY) ?? "null") as { href?: string; month?: string } | null;
     if (o?.href?.startsWith("/m/daily") && o.month && monthGrid(o.month).includes(date)) return o.href;
@@ -31,7 +32,7 @@ export function goBackToCalendar(router: Router, date: string) {
 }
 
 /** 日期栏左上角的「日历」按钮；进入页面时预加载返回地址 */
-export function BackToCalendar({ date }: { date: string }) {
+export function BackToCalendar({ date, fromWeek }: { date: string; fromWeek: boolean }) {
   const router = useRouter();
   useEffect(() => {
     router.prefetch(calendarHrefFor(date));
@@ -41,12 +42,12 @@ export function BackToCalendar({ date }: { date: string }) {
     <button
       type="button"
       onClick={() => goBackToCalendar(router, date)}
-      aria-label="返回日历"
-      title="返回日历（Esc）"
+      aria-label={fromWeek ? "返回周视图" : "返回日历"}
+      title={fromWeek ? "返回周视图（Esc）" : "返回日历（Esc）"}
       className="flex size-9 items-center justify-center sm:mr-1 sm:size-auto gap-1.5 rounded-xl px-2.5 py-1.5 text-sm text-muted transition hover:bg-surface-2 hover:text-foreground"
     >
       <CalendarDays className="size-4" />
-      <span className="hidden sm:inline">日历</span>
+      <span className="hidden sm:inline">{fromWeek ? "周视图" : "日历"}</span>
       <kbd className="hidden rounded border border-border px-1 text-[10px] text-muted sm:inline">Esc</kbd>
     </button>
   );

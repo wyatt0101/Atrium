@@ -2,7 +2,7 @@
 
 # Atrium
 
-用户的个人工具平台。平台本身只提供外壳（登录、导航、统一样式、数据库），每个功能做成可插拔的模块，计划中的模块有记账、每日总结等。
+用户的个人工具平台。平台提供登录、导航、统一样式、数据库和数据管理。已启用 Daily 和 Finance，Moments 是 Daily 下的独立入口。
 
 ## 与用户协作
 - 用中文交流。用户是前后端初学者：先说明要做什么、为什么这样做，少用术语。
@@ -10,7 +10,7 @@
 - 现在只有用户自己使用，但设计上要保留扩展成多用户的余地。
 - 动手写某个具体模块之前，先确认用户想要哪些功能。
 - 用户只用 Chrome 浏览器测试，不需要兼容 Safari。
-- 本机没有可用的浏览器自动化（无头浏览器需要伪造登录 Cookie，会被权限拦截）。界面问题请用户在浏览器里确认；需要数据时加临时调试代码让用户贴控制台输出，查完删掉。
+- 本阶段已用 Playwright 和 Chromium 通过登录页测试电脑及模拟手机界面。使用独立临时数据库与测试账号，区分模拟验证和真机结果。
 
 ## 技术栈
 Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript · Tailwind CSS 4 · SQLite（better-sqlite3）+ Drizzle ORM · 自己实现的登录（bcryptjs + jose 生成 JWT，存在 httpOnly Cookie `session` 里）· npm
@@ -18,7 +18,7 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
 ## 命令
 - `npm run dev`：启动开发服务器，地址 http://localhost:3000
 - `npm run typecheck`：先运行 `next typegen` 再运行 `tsc`；`npm run lint`；`npm run build`。改完代码后这三个都要通过
-- `npm run db:push`：修改任何 `schema.ts` 后运行，把表结构同步到数据库
+- 新库可用 `npm run db:push` 建表。已有库升级先核对路径和备份，优先使用专项迁移，详见 AGENTS.md。
 - `npm run new-module -- <id> [显示名]`：把 `modules/_template` 复制到 `modules/<id>`，并自动登记到 `modules.config.ts`
 - `npm run create-user -- <用户名>`：创建用户或重置密码。设置环境变量 `NEW_PASSWORD` 可以跳过交互输入
 
@@ -50,9 +50,9 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
 - 每个 `<DndContext>` 都要传固定的 `id={useId()}`，否则 dnd-kit 用全局计数生成的 `aria-describedby` 在服务端和浏览器不一致，会报 hydration 错误
 
 ## 测试注意
-- 用户经常自己开着 `npm run dev`（端口 3000）。测试前先运行 `ps aux | grep "next dev"` 检查。如果已经在运行，就直接复用它，不要另起一个
+- 用户经常自己开着 `npm run dev`（端口 3000）。不要干扰正在使用的开发服务。需要写数据的测试使用独立端口、临时 `DATABASE_PATH` 和临时备份目录。
 - **用户的 dev server 在运行时，不要用 `node -e`、tsx 脚本或其他独立进程打开或写入 `data/app.db`**。这样会让服务器那边的 WAL 文件被删掉，服务器的视图和磁盘上的数据就不一致了（2026-12-07 发生过）。需要直接操作数据库时，先请用户停掉服务器
-- 测试用临时账号：`NEW_PASSWORD=... npm run create-user -- e2e_tester`。测完删掉这个用户，它的模块数据会级联删除
+- 只在临时数据库中创建测试账号，避免影响日常库的单账号备份权限。
 
 ## 已有模块
 - **daily（Daily）**：融合了 Super Productivity 和 Memos
@@ -83,6 +83,6 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
 - 提交、推送都要等用户明确要求。提交信息用英文
 - `data/`（数据库）和 `.env*`（除 `.env.example`）在 `.gitignore` 里，不能提交
 
-## 当前状态（2026-12-20）
+## 当前状态（2026-12-24）
 - 项目已改名为 Atrium（文件夹 `/Users/wyatt/Desktop/Codes/atrium`，原名 my-platform），daily 模块显示名改为 Daily（id、网址、表名、存储键名不变）
-- 用户账号 `wyatt` 已创建。阿里云生产环境已通过 Tailscale 私有访问，PM2 开机自启已配置，手动备份成功。定时备份验证、手动异地下载和后续网页下载计划见 AGENTS.md。
+- 用户账号 `wyatt` 已创建。阿里云生产环境已通过 Tailscale 私有访问，PM2 开机自启已配置，手动备份成功。Finance、Moments 原图、数据管理、服务器版本确认与备份范围见 AGENTS.md。
