@@ -17,5 +17,5 @@ export type MemoImage = {
   bytes: number;
   format: ImageFormat;
 };
-export const imageURL = (id: string, variant: "thumb" | "view" | "download") =>
+export const imageURL = (id: string, variant: "thumb" | "view" | "original" | "download") =>
   `/api/m/daily/memo-images/${id}/${variant}`;

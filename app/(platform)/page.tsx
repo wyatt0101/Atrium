@@ -25,7 +25,7 @@ import { requireUser } from "@/core/auth/current-user";
 import { cn } from "@/core/ui";
 import { money } from "@/core/finance/model";
 import { getModule, modules } from "@/modules.config";
-import { calendarRange, getDaySummary } from "@/modules/daily/data";
+import { calendarRange, getDayActivity } from "@/modules/daily/data";
 import {
   addDays,
   formatMinutes,
@@ -41,7 +41,7 @@ import { MemoGallery } from "@/modules/daily/client/memo-gallery";
 import { listPhotos } from "@/modules/daily/images";
 import { imageURL } from "@/modules/daily/image-model";
 import { financialRecap } from "@/modules/finance/recap";
-import { Complete, Reflection, RefreshHome, ReviewDate, ReviewList } from "./home-controls";
+import { Complete, RefreshHome, ReviewDate, ReviewList } from "./home-controls";
 import { Landscape } from "./landscape";
 
 const wall = "/m/daily/memos/photos",
@@ -54,7 +54,7 @@ const smallLink = "inline-flex items-center gap-1 py-1 text-xs text-muted transi
 const step =
   "grid size-8 place-items-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-foreground active:scale-95";
 const amount = (value: number | null) => (value === null ? "••••" : money(value));
-type Summary = ReturnType<typeof getDaySummary>;
+type Summary = ReturnType<typeof getDayActivity>;
 type Finance = ReturnType<typeof financialRecap>;
 
 function Banner({
@@ -382,7 +382,7 @@ function Recap({ summary, finance, day }: { summary: Summary; finance?: Finance;
           </>
         )}
       </p>
-      <div key={date} className="my-5">
+      <div key={date} className="mt-5">
         {events.length ? (
           <ReviewList>
             {events.map(({ id, time, icon: Icon, tint, body }) => (
@@ -414,7 +414,6 @@ function Recap({ summary, finance, day }: { summary: Summary; finance?: Finance;
           </div>
         )}
       </div>
-      <Reflection date={date} initial={summary.reflection} />
     </section>
   );
 }
@@ -537,7 +536,7 @@ async function Dashboard({ searchParams }: PageProps<"/">) {
   const date = isDateString(raw) && raw >= "1900-01-01" && raw <= day ? raw : day;
   const daily = !!getModule("daily"),
     finance = !!getModule("finance");
-  const current = daily ? getDaySummary(user.id, day) : undefined;
+  const current = daily ? getDayActivity(user.id, day) : undefined;
   const flows = finance ? financialRecap(user.id, day) : undefined;
   const extra = modules
     .flatMap((m) => [
@@ -553,7 +552,7 @@ async function Dashboard({ searchParams }: PageProps<"/">) {
       {current && (
         <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(290px,1fr)]">
           <Recap
-            summary={date === day ? current : getDaySummary(user.id, date)}
+            summary={date === day ? current : getDayActivity(user.id, date)}
             finance={date === day || !finance ? flows : financialRecap(user.id, date)}
             day={day}
           />

@@ -1,13 +1,11 @@
 "use client";
 import Link from "next/link";
-import Image from "next/image";
 import { useState, useCallback } from "react";
 import { ChevronLeft, ChevronRight, Grid2x2, Grid3x3, Images, Star, ArrowUpRight } from "lucide-react";
 import { cn } from "@/core/ui";
-import { imageURL } from "../image-model";
 import type { photoArchive } from "../images";
 import { formatMinutes, shortDate, monthOf } from "../date";
-import { Viewer } from "./memo-gallery";
+import { MomentPhoto, Viewer } from "./memo-gallery";
 
 const path = "/m/daily/memos/photos";
 const href = (month: string, page = 1) => {
@@ -22,6 +20,7 @@ export function PhotoWall({ total, months, pages, photos, month, page }: Props) 
   const [view, setView] = useState<number>();
   const close = useCallback(() => setView(undefined), []);
   const [dense, setDense] = useState(false);
+  const [original, setOriginal] = useState(false);
   const groups = new Map<string, number[]>();
   photos.forEach(({ date }, i) => {
     const m = monthOf(date);
@@ -37,24 +36,35 @@ export function PhotoWall({ total, months, pages, photos, month, page }: Props) 
         <ChevronLeft size={16} />
         Moments
       </Link>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">
           照片墙<span className="ml-3 text-sm font-normal text-muted">{total} 张</span>
         </h1>
         {!!total && (
-          <div className="flex rounded-xl bg-surface-2 p-1">
-            {[Grid2x2, Grid3x3].map((Icon, i) => (
-              <button
-                type="button"
-                key={i}
-                aria-label={i ? "紧凑排列" : "大图排列"}
-                aria-pressed={dense === !!i}
-                onClick={() => setDense(!!i)}
-                className="grid size-9 place-items-center rounded-lg text-muted transition aria-pressed:bg-surface aria-pressed:text-primary aria-pressed:shadow-sm"
-              >
-                <Icon size={18} />
-              </button>
-            ))}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={original}
+              title="加载原图，消耗更多流量"
+              onClick={() => setOriginal(!original)}
+              className="rounded-xl bg-surface-2 px-3 py-2.5 text-sm font-medium text-muted transition aria-pressed:bg-primary aria-pressed:text-white"
+            >
+              原图
+            </button>
+            <div className="flex rounded-xl bg-surface-2 p-1">
+              {[Grid2x2, Grid3x3].map((Icon, i) => (
+                <button
+                  type="button"
+                  key={i}
+                  aria-label={i ? "紧凑排列" : "大图排列"}
+                  aria-pressed={dense === !!i}
+                  onClick={() => setDense(!!i)}
+                  className="grid size-9 place-items-center rounded-lg text-muted transition aria-pressed:bg-surface aria-pressed:text-primary aria-pressed:shadow-sm"
+                >
+                  <Icon size={18} />
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -115,18 +125,11 @@ export function PhotoWall({ total, months, pages, photos, month, page }: Props) 
                   aria-label={"查看 " + when + " " + p.name}
                   onClick={() => setView(index)}
                   className={cn(
-                    "group relative aspect-square cursor-zoom-in overflow-hidden bg-surface-2 transition active:scale-95",
+                    "group/photo relative aspect-square cursor-zoom-in overflow-hidden bg-surface-2",
                     dense ? "rounded-lg" : "rounded-xl sm:rounded-2xl",
                   )}
                 >
-                  <Image
-                    unoptimized
-                    src={imageURL(p.id, "thumb")}
-                    width={512}
-                    height={512}
-                    alt={p.name}
-                    className="size-full object-cover motion-safe:transition-transform motion-safe:duration-300 group-hover:scale-105"
-                  />
+                  <MomentPhoto image={p} original={original} />
                   {!dense && (
                     <span className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/50 to-transparent px-2 pt-6 pb-1.5 text-left text-[11px] text-white sm:px-3 sm:pb-2 sm:text-xs">
                       {Number(p.date.slice(8))}日

@@ -83,6 +83,7 @@ test("Moments 原图分块上传、账号隔离、编辑、回收和 ZIP 恢复"
   const get = (id: string, variant = "download", uid = 1) =>
     call("GET", "memo-images/" + id + "/" + variant, undefined, uid);
   assert.equal((await get(id)).status, 404);
+  assert.equal((await get(id, "original")).status, 404);
   const avif = await sharp({ create: { width: 520, height: 385, channels: 3, background: "#cc8522" } })
     .avif()
     .toBuffer();
@@ -101,9 +102,16 @@ test("Moments 原图分块上传、账号隔离、编辑、回收和 ZIP 恢复"
   assert.equal(entry.content, "");
   assert.equal(listMemosOfDay(1, entry.date)[0].images.length, 2);
   assert.equal((await get(id, "thumb", 2)).status, 404);
+  assert.equal((await get(id, "original", 2)).status, 404);
   assert.equal((await get(id, "download", 2)).status, 404);
   assert.equal((await call("POST", "memos", { imageIds: [id] })).status, 400);
   assert.deepEqual(Buffer.from(await (await get(id)).arrayBuffer()), png);
+  for (const variant of ["view", "original"]) {
+    const response = await get(id, variant);
+    assert.equal(response.headers.get("content-disposition"), "inline");
+    assert.equal(response.headers.get("content-type"), "image/png");
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
+  }
   assert.equal((await sharp(Buffer.from(await (await get(id, "thumb")).arrayBuffer())).metadata()).width, 512);
   const patch = (body: object) => call("PATCH", "memos/" + entry.id, body);
   assert.equal((await patch({ imageIds: [] })).status, 400);
@@ -138,6 +146,7 @@ test("Moments 原图分块上传、账号隔离、编辑、回收和 ZIP 恢复"
   await call("DELETE", "memos/" + entry.id);
   assert.equal(photoArchive(1, "all", 1).total, 0);
   assert.equal((await get(id)).status, 404);
+  assert.equal((await get(id, "original")).status, 404);
   await collectImages(Date.now() + 2 * 86400000);
   assert(existsSync(cleanupPath));
   assert.equal(db.$client.prepare("SELECT count(*) FROM daily_memo_images").pluck().get(), 2);

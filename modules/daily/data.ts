@@ -263,13 +263,16 @@ export function saveReflection(userId: number, date: string, reflection: string)
 
 /** 一天的汇总：完成的任务、未完成任务、随手记、复盘 */
 export function getDaySummary(userId: number, date: string) {
+  return { ...getDayActivity(userId, date), reflection: getReflection(userId, date) };
+}
+
+export function getDayActivity(userId: number, date: string) {
   const tasks = listDayTasks(userId, date);
   return {
     date,
     done: tasks.filter((t) => t.status === "done"),
     unfinished: tasks.filter((t) => t.status === "todo"),
     memos: listMemosOfDay(userId, date),
-    reflection: getReflection(userId, date),
   };
 }
 

@@ -162,7 +162,7 @@ async function append(req: Request, row: ImageRow) {
 }
 
 async function serve(row: ImageRow, variant: string) {
-  if (!row.memoId || row.deletedAt || !row.sha256 || !["thumb", "view", "download"].includes(variant))
+  if (!row.memoId || row.deletedAt || !row.sha256 || !["thumb", "view", "original", "download"].includes(variant))
     throw missing();
   const { thumb, preview } = imagePaths(row.path);
   const path = variant === "thumb" ? thumb : variant === "view" && preview ? preview : row.path;

@@ -94,10 +94,44 @@ export function Viewer({ images, index, close }: { images: MemoImage[]; index: n
   return null;
 }
 
+// view 对普通图片直接返回原文件。支持 HEIC 的浏览器优先显示原文件，
+// 不支持或解码失败时使用现有的高清兼容预览。
+export function MomentPhoto({
+  image,
+  original,
+  contain = false,
+}: {
+  image: MemoImage;
+  original: boolean;
+  contain?: boolean;
+}) {
+  const [heicFailed, setHeicFailed] = useState(false);
+  const nativeHeic = original && image.format === "heic" && !heicFailed;
+  return (
+    <picture className="absolute inset-0">
+      {nativeHeic && <source type="image/heic" srcSet={imageURL(image.id, "original")} />}
+      <Image
+        unoptimized
+        loading="lazy"
+        src={imageURL(image.id, original ? "view" : "thumb")}
+        alt={image.name}
+        width={image.width}
+        height={image.height}
+        onError={nativeHeic ? () => setHeicFailed(true) : undefined}
+        className={cn(
+          "block size-full motion-safe:transition-transform motion-safe:duration-300 motion-safe:pointer-fine:group-hover/photo:scale-[1.025]",
+          contain ? "object-contain" : "object-cover",
+        )}
+      />
+    </picture>
+  );
+}
+
 export function MemoGallery({ images, compact = false }: { images: MemoImage[]; compact?: boolean }) {
   const [view, setView] = useState<number>();
   const close = useCallback(() => setView(undefined), []);
   const single = images.length === 1;
+  const maxHeight = compact ? 160 : 420;
   if (!images.length) return null;
   return (
     <>
@@ -108,33 +142,27 @@ export function MemoGallery({ images, compact = false }: { images: MemoImage[]; 
           single ? "grid-cols-1" : images.length === 2 || images.length === 4 ? "grid-cols-2" : "grid-cols-3",
         )}
       >
-        {images.map(({ id, name, width, height }, i) => (
+        {images.map((image, i) => (
           <button
-            key={id}
+            key={image.id}
             type="button"
             aria-label={`查看第 ${i + 1} 张图片`}
             onClick={() => setView(i)}
+            // 按照片比例提前预留位置。手机地址栏伸缩改变可视高度时不重新缩放。
+            style={
+              single
+                ? {
+                    width: Math.min(image.width, (maxHeight * image.width) / image.height),
+                    aspectRatio: image.width + " / " + image.height,
+                  }
+                : undefined
+            }
             className={cn(
-              "group/photo relative block cursor-zoom-in overflow-hidden bg-surface-2 transition active:scale-[.98] focus-visible:ring-2 focus-visible:ring-primary",
-              single ? "w-fit max-w-full rounded-2xl" : "aspect-square rounded-xl",
+              "group/photo relative block cursor-zoom-in overflow-hidden bg-surface-2 focus-visible:ring-2 focus-visible:ring-primary",
+              single ? "max-w-full rounded-2xl" : "aspect-square rounded-xl",
             )}
           >
-            <Image
-              unoptimized
-              src={imageURL(id, "thumb")}
-              alt={name}
-              width={width}
-              height={height}
-              className={cn(
-                "block motion-safe:transition-transform motion-safe:duration-300 group-hover/photo:scale-[1.025]",
-                single
-                  ? cn(
-                      "h-auto w-auto max-w-full object-contain",
-                      compact ? "max-h-40" : "max-h-[min(56dvh,420px)]",
-                    )
-                  : "size-full object-cover",
-              )}
-            />
+            <MomentPhoto image={image} original={!compact} contain={single} />
           </button>
         ))}
       </div>

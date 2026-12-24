@@ -1,5 +1,5 @@
 "use client";
-import { CalendarDays, Check, PencilLine } from "lucide-react";
+import { CalendarDays, Check } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { callApi } from "@/modules/daily/client/api";
@@ -43,82 +43,6 @@ export function ReviewList({ children }: { children: ReactNode[] }) {
         </button>
       )}
     </>
-  );
-}
-
-export function Reflection({ date, initial }: { date: string; initial: string }) {
-  const router = useRouter();
-  // 翻看其他日期时保留未保存的小结，仅存在当前页面内。
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const editing = Object.hasOwn(drafts, date);
-  const draft = drafts[date] ?? initial;
-  function setDraft(text: string) {
-    setDrafts((prev) => ({ ...prev, [date]: text }));
-  }
-  function discard() {
-    setDrafts((prev) => {
-      const next = { ...prev };
-      delete next[date];
-      return next;
-    });
-  }
-  const [saving, setSaving] = useState(false);
-  async function save() {
-    if (saving) return;
-    setSaving(true);
-    try {
-      await callApi("/review/" + date, "PUT", { reflection: draft.trim() });
-      discard();
-      router.refresh();
-    } catch {
-      /* 失败时保留草稿 */
-    } finally {
-      setSaving(false);
-    }
-  }
-  return (
-    <div className="rounded-2xl bg-primary/[.055] px-4 py-3">
-      <div className="flex items-center justify-between gap-2 text-sm">
-        <span className="flex items-center gap-2 font-medium">
-          <PencilLine size={16} className="text-primary" />
-          一日小结
-        </span>
-        {!editing && (
-          <button type="button" className="py-1 text-primary" onClick={() => setDraft(initial)}>
-            {initial ? "编辑" : "写小结"}
-          </button>
-        )}
-      </div>
-      {editing ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <textarea
-            autoFocus
-            aria-label="一日小结"
-            disabled={saving}
-            placeholder="这一天，有什么想留给自己？"
-            rows={3}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            className="mt-3 w-full rounded-xl bg-surface p-3 text-base outline-primary sm:text-sm"
-          />
-          <div className="mt-2 flex justify-end gap-3 text-sm">
-            <button type="button" disabled={saving} onClick={discard} className="px-2 text-muted">
-              取消
-            </button>
-            <button type="submit" disabled={saving} className="rounded-xl bg-primary px-4 py-2 text-white">
-              {saving ? "保存中…" : "保存小结"}
-            </button>
-          </div>
-        </form>
-      ) : (
-        initial && <p className="mt-2 text-sm leading-6 whitespace-pre-wrap wrap-anywhere">{initial}</p>
-      )}
-    </div>
   );
 }
 
