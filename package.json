@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "db:library": "node --env-file-if-exists=.env.local --import tsx scripts/migrate-library.ts",
     "db:push": "drizzle-kit push",
     "db:memo-images": "node --env-file-if-exists=.env.local --import tsx scripts/migrate-memo-images.ts",
     "db:memo-favorites": "node --env-file-if-exists=.env.local --import tsx scripts/migrate-memo-favorites.ts",

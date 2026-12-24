@@ -51,7 +51,8 @@ export async function Page({ slug, user, searchParams }: ModulePageContext) {
           notFound();
         return <PhotoWall {...photoArchive(user.id, month, page)} month={month} page={page} />;
       }
-      return <MemosView userId={user.id} />;
+      const item = (await searchParams).item;
+      return <MemosView userId={user.id} item={typeof item === "string" ? item : undefined} />;
     default:
       notFound();
   }

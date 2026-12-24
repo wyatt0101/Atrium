@@ -9,6 +9,7 @@ import { ZipFile } from "yazl";
 import { db, dbPath } from "@/core/db/client";
 import { publishedFiles, imagePaths } from "@/modules/daily/images";
 import { hasImageTable } from "@/modules/daily/image-schema";
+import { libraryFiles } from "@/modules/library/covers";
 import { folderFor } from "@/modules/daily/image-files";
 import type { User } from "@/core/module-types";
 
@@ -60,6 +61,7 @@ export async function imageUsage(uid: number) {
 
 async function attachments(source: Database.Database, uid: number) {
   const files = await momentFiles(source, uid);
+  files.push(...(await libraryFiles(source, uid)));
   async function walk(relative: string) {
     const folder = join(uploads, relative);
     const info = await lstat(folder);
@@ -68,7 +70,7 @@ async function attachments(source: Database.Database, uid: number) {
       if (item.name.startsWith(".") || item.name.includes("\\") || item.isSymbolicLink()) continue;
       const path = join(relative, item.name);
       // 数字账号子目录只按 SQLite 快照白名单读取，保留旧版普通附件的兼容性。
-      if (relative === "moments" && /^\d+$/.test(item.name)) continue;
+      if ((relative === "library" || relative === "moments") && /^\d+$/.test(item.name)) continue;
       if (item.isDirectory()) await walk(path);
       if (item.isFile()) {
         const info = await lstat(join(uploads, path));

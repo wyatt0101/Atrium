@@ -1,7 +1,9 @@
+import { withMentions } from "./mentions";
 import { count, desc, eq } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { dailyMemos, dailyReviews, dailyTasks, dailyTimeEntries } from "@/modules/daily/schema";
 import { withImages, publishedFiles } from "@/modules/daily/images";
+import { libraryCount } from "@/modules/library/api";
 import { transactions } from "@/modules/finance/schema";
 
 export function personalCounts(userId: number) {
@@ -12,6 +14,7 @@ export function personalCounts(userId: number) {
     reviews: rows(dailyReviews),
     moments: rows(dailyMemos),
     finance: rows(transactions),
+    library: libraryCount(userId),
   };
 }
 
@@ -28,8 +31,8 @@ export function personalExport(userId: number, resource: "moments" | "daily") {
     const paths = new Map(publishedFiles(db.$client, userId).map((f) => [f.id, f]));
     return {
       ...meta,
-      version: 2,
-      moments: withImages(userId, moments, true).map((m) => ({
+      version: 3,
+      moments: withMentions(db.$client, userId, withImages(userId, moments, true), true).map((m) => ({
         ...m,
         images: m.images.map((image) => {
           const file = paths.get(image.id)!;

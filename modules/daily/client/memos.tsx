@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/core/ui";
 import { addDays, formatMinutes, nowMinute, today } from "../date";
+import type { Mention } from "@/core/data/mentions";
 import type { MemoEntry } from "../data";
 import { MemoGallery } from "./memo-gallery";
 import { PickPhotos, checkFiles } from "./photo-picker";
@@ -41,7 +42,7 @@ function groupByMonth(list: MemoEntry[]): MonthGroup[] {
 }
 
 // 两条时间线分别保存翻页位置，切换收藏筛选时不丢失已加载的内容。
-function useMemoFeed(initial: MemoEntry[], pageSize: number, favorites: boolean) {
+function useMemoFeed(initial: MemoEntry[], pageSize: number, favorites: boolean, item?: string) {
   const [loaded, setLoaded] = useState<MemoEntry[]>([]);
   const [hasMore, setHasMore] = useState<boolean>();
   const [loading, setLoading] = useState(false);
@@ -57,6 +58,7 @@ function useMemoFeed(initial: MemoEntry[], pageSize: number, favorites: boolean)
     setFailed(false);
     try {
       const params = new URLSearchParams({ before: `${last.date}_${last.minute}_${last.id}` });
+      if (item) params.set("item", item);
       if (favorites) params.set("favorites", "1");
       const page = await callApi<MemoEntry[]>(`/memos?${params}`);
       setLoaded([...timeline, ...page]);
@@ -74,17 +76,19 @@ function useMemoFeed(initial: MemoEntry[], pageSize: number, favorites: boolean)
 export function MemoJournal({
   initial,
   initialFavorites,
+  item,
   pageSize,
   stats,
 }: {
   initial: MemoEntry[];
   initialFavorites: MemoEntry[];
+  item?: string;
   pageSize: number;
   stats: { count: number; days: number; favorites: number };
 }) {
   const [favorites, setFavorites] = useState(false);
-  const all = useMemoFeed(initial, pageSize, false);
-  const starred = useMemoFeed(initialFavorites, pageSize, true);
+  const all = useMemoFeed(initial, pageSize, false, item);
+  const starred = useMemoFeed(initialFavorites, pageSize, true, item);
   const { timeline, loading, loadMore, hasMore, failed } = favorites ? starred : all;
   const [patched, setPatched] = useState<Map<number, MemoEntry>>(new Map());
   const [deleted, setDeleted] = useState<Set<number>>(new Set());
@@ -102,7 +106,12 @@ export function MemoJournal({
   }
   const shown = [...visible.values()]
     .map((m) => patched.get(m.id) ?? m)
-    .filter((m) => !deleted.has(m.id) && (!favorites || m.favorite))
+    .filter(
+      (m) =>
+        (!item || m.mentions.some((x) => x.itemId === item)) &&
+        !deleted.has(m.id) &&
+        (!favorites || m.favorite),
+    )
     .sort(byTimeDesc);
   const months = groupByMonth(shown);
 
@@ -124,6 +133,7 @@ export function MemoJournal({
     const t = setTimeout(async () => {
       try {
         const params = new URLSearchParams({ q });
+        if (item) params.set("item", item);
         if (favorites) params.set("favorites", "1");
         const list = await callApi<MemoEntry[]>(`/memos?${params}`);
         if (!stale) setResults(list);
@@ -133,7 +143,7 @@ export function MemoJournal({
       stale = true;
       clearTimeout(t);
     };
-  }, [q, favorites, patched]);
+  }, [q, favorites, patched, item]);
 
   const actions: ItemActions = {
     saved: (m) => setPatched((prev) => new Map(prev).set(m.id, m)),
@@ -143,7 +153,7 @@ export function MemoJournal({
   return (
     <div className="mx-auto max-w-3xl">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-        <Composer />
+        {!item && <Composer />}
         <div className="relative sm:w-56">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" />
           <input
@@ -320,7 +330,11 @@ const secondaryAction = cn(
 function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; actions: ItemActions }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<MemoDraft>({ content: memo.content, minute: memo.minute });
+  const [draft, setDraft] = useState<MemoDraft>({
+    content: memo.content,
+    minute: memo.minute,
+    mentions: memo.mentions,
+  });
   const [pendingStar, setPendingStar] = useState<boolean>();
   const favorite = pendingStar ?? memo.favorite;
   const saving = pendingStar !== undefined;
@@ -387,7 +401,8 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
             images={memo.images}
             autoFocus={!!memo.content}
             content={draft.content}
-            onContentChange={(content) => setDraft((d) => ({ ...d, content }))}
+            mentions={draft.mentions}
+            onContentChange={(content, mentions) => setDraft((d) => ({ ...d, content, mentions }))}
             minute={draft.minute}
             onMinuteChange={(minute) => setDraft((d) => ({ ...d, minute }))}
             onSubmit={save}
@@ -407,7 +422,7 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
                   aria-label="编辑"
                   disabled={saving}
                   onClick={() => {
-                    setDraft({ content: memo.content, minute: memo.minute });
+                    setDraft({ content: memo.content, minute: memo.minute, mentions: memo.mentions });
                     setEditing(true);
                   }}
                   className={cn(secondaryAction, "hover:text-foreground")}
@@ -444,7 +459,7 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
             </div>
             {memo.content && (
               <p className="text-[15px] leading-[1.8] wrap-anywhere whitespace-pre-wrap sm:pr-28 sm:text-base sm:leading-[1.8]">
-                <Highlight text={memo.content} query={query} />
+                <LinkedContent memo={memo} query={query} />
               </p>
             )}
             <div className={cn(!memo.content && "sm:pt-6")}>
@@ -482,6 +497,7 @@ function Composer() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [content, setContent] = useState("");
+  const [mentions, setMentions] = useState<Mention[]>([]);
   const [minute, setMinute] = useState(0);
 
   const [files, setFiles] = useState<File[]>([]);
@@ -548,6 +564,7 @@ function Composer() {
   async function save(d: MemoDraft) {
     await callApi("/memos", "POST", d);
     setContent("");
+    setMentions([]);
     setFiles([]);
     setOpen(false);
     router.refresh();
@@ -574,7 +591,11 @@ function Composer() {
               files={files}
               autoFocus={!files.length}
               content={content}
-              onContentChange={setContent}
+              mentions={mentions}
+              onContentChange={(v, links) => {
+                setContent(v);
+                setMentions(links);
+              }}
               minute={minute}
               onMinuteChange={setMinute}
               dateLabel="今天"
@@ -651,5 +672,29 @@ function Empty({ searching, favorites }: { searching: boolean; favorites: boolea
           : "点上面的输入框，写下第一个想法"}
       </p>
     </div>
+  );
+}
+
+function LinkedContent({ memo, query }: { memo: MemoEntry; query: string }) {
+  const parts: ReactNode[] = [];
+  let pos = 0;
+  for (const link of memo.mentions) {
+    parts.push(<Highlight key={"t" + pos} text={memo.content.slice(pos, link.start)} query={query} />);
+    parts.push(
+      <Link
+        key={"m" + link.start}
+        href={"/m/library?item=" + encodeURIComponent(link.itemId)}
+        className="font-medium text-primary hover:underline"
+      >
+        @{link.title}
+      </Link>,
+    );
+    pos = link.start + link.title.length + 1;
+  }
+  return (
+    <>
+      {parts}
+      <Highlight text={memo.content.slice(pos)} query={query} />
+    </>
   );
 }

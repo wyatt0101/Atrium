@@ -1,3 +1,4 @@
+import { MentionError } from "@/core/data/mentions";
 // 「Daily」模块的接口：/api/m/daily/<资源>/...
 // 平台已经做好登录校验，ctx.user 就是当前用户。
 import type { ModuleApiHandler, PlatformModule } from "@/core/module-types";
@@ -61,6 +62,7 @@ const GET: ModuleApiHandler = (req, { slug, user }) => {
       // ?q=关键词 搜索；?before=YYYY-MM-DD_分钟_id 加载更早的一页
       return Response.json(
         listMemos(user.id, {
+          item: params.get("item") || undefined,
           q: params.get("q")?.trim() || undefined,
           before: parseCursor(params.get("before")),
           favorites: params.get("favorites") === "1",
@@ -100,7 +102,13 @@ const POST: ModuleApiHandler = async (req, { slug, user }) => {
       if (body.date !== undefined && !isDateString(body.date)) return bad("date 格式应为 YYYY-MM-DD");
       if (body.minute !== undefined && !isMinute(body.minute)) return bad("minute 应为 0~1439 的整数");
       return Response.json(
-        createMemo(user.id, { content, imageIds: ids, date: body.date, minute: body.minute }),
+        createMemo(user.id, {
+          content,
+          mentions: body.mentions,
+          imageIds: ids,
+          date: body.date,
+          minute: body.minute,
+        }),
         { status: 201 },
       );
     }
@@ -155,6 +163,7 @@ const PATCH: ModuleApiHandler = async (req, { slug, user }) => {
       }
       if ("content" in body) {
         patch.content = text(body.content);
+        patch.mentions = body.mentions;
         if (typeof body.content !== "string") return bad("文字格式错误");
       }
       if ("minute" in body) {
@@ -196,6 +205,7 @@ function handle(handler: ModuleApiHandler): ModuleApiHandler {
       if (ctx.slug[0] === "memo-images") return await imageApi(req, ctx.user.id, ctx.slug);
       return await handler(req, ctx);
     } catch (error) {
+      if (error instanceof MentionError) return bad(error.message);
       if (error instanceof ImageError) return Response.json({ error: error.message }, { status: error.status });
       if (ctx.slug[0] === "memo-images") {
         const code = (error as NodeJS.ErrnoException).code;

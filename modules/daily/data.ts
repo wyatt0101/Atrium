@@ -1,3 +1,4 @@
+import { hasMentions, saveMentions, withMentions, type Mention } from "@/core/data/mentions";
 // 数据访问层：页面（服务端组件）和接口（api.ts）共用这些函数。
 // 规则：每个函数第一个参数都是 userId，所有查询都带上 user_id 条件。
 import { and, asc, desc, eq, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
@@ -107,7 +108,7 @@ export const MEMO_PAGE_SIZE = 30;
 const MEMO_SEARCH_LIMIT = 100;
 
 /** 读出来的随手记一定带时间点（minute 不为空） */
-export type MemoEntry = Omit<Memo, "minute"> & { minute: number; images: MemoImage[] };
+export type MemoEntry = Omit<Memo, "minute"> & { minute: number; images: MemoImage[]; mentions: Mention[] };
 
 /** 时间线翻页的位置：上一页最后一条的 日期 + 分钟 + id */
 export type MemoCursor = { date: string; minute: number; id: number };
@@ -125,14 +126,23 @@ function backfillMemoMinutes(userId: number) {
     .run();
 }
 
+function entries(uid: number, rows: ReturnType<typeof toEntry>[]) {
+  return withMentions(db.$client, uid, withImages(uid, rows));
+}
+function mentioned(uid: number, item: string) {
+  return hasMentions(db.$client)
+    ? sql`${dailyMemos.id} IN (SELECT memo_id FROM library_mentions WHERE user_id=${uid} AND item_id=${item})`
+    : sql`0`;
+}
 /** 时间线：按记录时间倒序；before 是上一页最后一条的位置；q 为关键词搜索 */
 export function listMemos(
   userId: number,
-  opts: { q?: string; before?: MemoCursor; limit?: number; favorites?: boolean } = {},
+  opts: { q?: string; before?: MemoCursor; limit?: number; favorites?: boolean; item?: string } = {},
 ): MemoEntry[] {
   backfillMemoMinutes(userId);
   const conds = [eq(dailyMemos.userId, userId)];
   if (opts.favorites) conds.push(eq(dailyMemos.favorite, true));
+  if (opts.item) conds.push(mentioned(userId, opts.item));
   const b = opts.before;
   if (b) {
     conds.push(
@@ -145,9 +155,19 @@ export function listMemos(
   }
   if (opts.q) {
     const escaped = opts.q.replace(/[\\%_]/g, (c) => `\\${c}`);
-    conds.push(sql`${dailyMemos.content} LIKE ${`%${escaped}%`} ESCAPE '\\'`);
+    const original = sql`${dailyMemos.content} LIKE ${`%${escaped}%`} ESCAPE '\\'`;
+    conds.push(
+      hasMentions(db.$client)
+        ? or(
+            original,
+            sql`${dailyMemos.id} IN (
+      SELECT m.memo_id FROM library_mentions m JOIN library_items i ON i.user_id=m.user_id AND i.id=m.item_id
+      WHERE m.user_id=${userId} AND ('@'||i.title) LIKE ${`%${escaped}%`} ESCAPE '\\')`,
+          )!
+        : original,
+    );
   }
-  return withImages(
+  return entries(
     userId,
     db
       .select()
@@ -163,7 +183,7 @@ export function listMemos(
 /** 某一天的随手记，按时间先后 */
 export function listMemosOfDay(userId: number, date: string): MemoEntry[] {
   backfillMemoMinutes(userId);
-  return withImages(
+  return entries(
     userId,
     db
       .select()
@@ -176,7 +196,7 @@ export function listMemosOfDay(userId: number, date: string): MemoEntry[] {
 }
 
 /** 总条数、记录过的天数（总览页顶部显示） */
-export function memoStats(userId: number) {
+export function memoStats(userId: number, item?: string) {
   const row = db
     .select({
       count: sql<number>`count(*)`,
@@ -184,7 +204,7 @@ export function memoStats(userId: number) {
       favorites: sql<number>`count(*) filter (where ${dailyMemos.favorite} = 1)`,
     })
     .from(dailyMemos)
-    .where(eq(dailyMemos.userId, userId))
+    .where(and(eq(dailyMemos.userId, userId), item ? mentioned(userId, item) : undefined))
     .get();
   return row ?? { count: 0, days: 0, favorites: 0 };
 }
@@ -192,7 +212,7 @@ export function memoStats(userId: number) {
 /** 新建随手记：不传日期/时间就是“此刻” */
 export function createMemo(
   userId: number,
-  input: { content: string; date?: string; minute?: number; imageIds?: string[] },
+  input: { content: string; date?: string; minute?: number; imageIds?: string[]; mentions?: unknown },
 ): MemoEntry {
   return db.transaction((tx) => {
     const now = new Date();
@@ -207,15 +227,19 @@ export function createMemo(
       .returning()
       .get();
     linkImages(userId, row.id, input.imageIds, row.content);
-    return withImages(userId, [toEntry(row)])[0];
+    saveMentions(db.$client, userId, row.id, row.content, input.mentions ?? []);
+    return entries(userId, [toEntry(row)])[0];
   });
 }
 
-export type MemoPatch = Partial<Pick<MemoEntry, "content" | "minute" | "favorite">> & { imageIds?: string[] };
+export type MemoPatch = Partial<Pick<MemoEntry, "content" | "minute" | "favorite">> & {
+  imageIds?: string[];
+  mentions?: unknown;
+};
 
 export function updateMemo(userId: number, id: number, patch: MemoPatch): MemoEntry | undefined {
   return db.transaction((tx) => {
-    const { imageIds, ...changes } = patch;
+    const { imageIds, mentions, ...changes } = patch;
     const row = tx
       .update(dailyMemos)
       .set({ ...changes, updatedAt: new Date() })
@@ -224,13 +248,15 @@ export function updateMemo(userId: number, id: number, patch: MemoPatch): MemoEn
       .get();
     if (!row) return;
     linkImages(userId, id, imageIds, row.content);
-    return withImages(userId, [toEntry(row)])[0];
+    if (changes.content !== undefined) saveMentions(db.$client, userId, id, row.content, mentions ?? []);
+    return entries(userId, [toEntry(row)])[0];
   });
 }
 
 export function deleteMemo(userId: number, id: number) {
   return db.transaction((tx) => {
     linkImages(userId, id, [], "", true);
+    saveMentions(db.$client, userId, id, "", []);
     return (
       tx
         .delete(dailyMemos)

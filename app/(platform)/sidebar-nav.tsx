@@ -16,6 +16,7 @@ function LinkView({ href, children, active }: Props & { active: boolean }) {
       href={href}
       className={cn(
         "flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-2 text-sm transition md:gap-3 md:px-3",
+        href !== "/data" && "max-[475px]:flex-col max-[475px]:flex-1 max-[475px]:gap-1 max-[475px]:px-0 max-[475px]:text-xs max-[350px]:text-[11px]",
         active ? "bg-primary/10 font-medium text-primary" : "text-foreground hover:bg-border/60",
       )}
     >

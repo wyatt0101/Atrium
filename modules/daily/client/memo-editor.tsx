@@ -1,6 +1,8 @@
 "use client";
 // 随手记的输入区：时间 + 多行文本。⌘/Ctrl + Enter 保存，Esc 取消。
 
+import type { Mention } from "@/core/data/mentions";
+import { useMentionInput } from "./mentions";
 import { CornerDownLeft } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { cn } from "@/core/ui";
@@ -9,10 +11,11 @@ import { formatMinutes, parseTime } from "../date";
 import { PhotoTray, PickPhotos, upload, checkFiles, localPhoto, type Photo } from "./photo-picker";
 import { MAX_IMAGES, type MemoImage } from "../image-model";
 
-export type MemoDraft = { content: string; minute: number; imageIds?: string[] };
+export type MemoDraft = { content: string; minute: number; mentions: Mention[]; imageIds?: string[] };
 
 export function MemoEditor({
   content,
+  mentions,
   onContentChange,
   minute,
   onMinuteChange,
@@ -28,7 +31,8 @@ export function MemoEditor({
   className,
 }: {
   content: string;
-  onContentChange: (v: string) => void;
+  mentions: Mention[];
+  onContentChange: (v: string, mentions: Mention[]) => void;
   minute: number;
   onMinuteChange: (v: number) => void;
   /** 时间前面显示的日期，例如“12月13日 周六” */
@@ -44,6 +48,8 @@ export function MemoEditor({
   className?: string;
 }) {
   const [busy, setBusy] = useState(false);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const mention = useMentionInput(area, content, mentions, onContentChange, busy);
   const [photos, setPhotos] = useState<Photo[]>(() => [
     ...images.map((saved) => ({ key: saved.id, saved })),
     ...files.map(localPhoto),
@@ -95,7 +101,13 @@ export function MemoEditor({
       }
       if (retry || abort.signal.aborted) return;
       setStatus("保存中…");
-      await onSubmit({ content: content.trim(), minute, imageIds: ids });
+      const trim = content.length - content.trimStart().length;
+      await onSubmit({
+        content: content.trim(),
+        minute,
+        imageIds: ids,
+        mentions: mentions.map((m) => ({ ...m, start: m.start - trim })),
+      });
     } catch {
       // 文本提交失败时保留已上传的图片，callApi 会显示服务端错误。
     } finally {
@@ -121,6 +133,12 @@ export function MemoEditor({
         }
       }}
       onKeyDown={(e) => {
+        if (e.key === "Escape" && mention.panel) {
+          e.preventDefault();
+          e.stopPropagation();
+          mention.close();
+          return;
+        }
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
           e.preventDefault();
           void submit();
@@ -147,14 +165,17 @@ export function MemoEditor({
         />
       </div>
       <textarea
+        ref={area}
         disabled={busy}
         autoFocus={autoFocus}
         value={content}
-        onChange={(e) => onContentChange(e.target.value)}
+        onChange={(e) => mention.update(e.target.value, e.target.selectionStart)}
+        onClick={mention.close}
         rows={rows}
         placeholder={placeholder}
         className="w-full min-w-0 resize-none bg-transparent text-base sm:text-sm leading-relaxed outline-none placeholder:text-muted/60"
       />
+      {mention.panel}
       {photos.length > 0 && (
         <>
           <PhotoTray photos={photos} change={setPhotos} busy={busy} retry={(photo) => void submit(photo)} />
@@ -180,6 +201,7 @@ export function MemoEditor({
         ))}
       <div className="flex flex-wrap items-center justify-between gap-1">
         <PickPhotos add={add} disabled={busy || photos.length >= MAX_IMAGES} />
+        {mention.button}
         <span className="hidden text-[11px] text-muted/80 lg:pointer-fine:inline">
           <kbd className="font-sans">⌘</kbd> + <kbd className="font-sans">Enter</kbd> 保存
           {onCancel && " · Esc 取消"}

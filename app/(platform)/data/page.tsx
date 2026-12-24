@@ -10,6 +10,7 @@ import {
   Files,
   FolderOpen,
   HardDrive,
+  Library,
   LockKeyhole,
   ShieldCheck,
   Wallet,
@@ -64,6 +65,13 @@ function Personal({ counts, pin }: { counts: ReturnType<typeof personalCounts>; 
       color: "bg-teal-500/10 text-teal-700 dark:text-teal-400",
       href: "/api/m/finance/export",
       detail: `${counts.finance} 笔流水 · 含账户与分类`,
+    },
+    {
+      name: "Library",
+      Icon: Library,
+      color: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+      href: "/api/m/library/export",
+      detail: `${counts.library} 部作品 · 含进度、评分和封面路径`,
     },
   ];
   return (
