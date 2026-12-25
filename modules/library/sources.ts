@@ -41,7 +41,7 @@ async function get<T>(url: string, token?: string): Promise<T> {
       cache: "no-store",
       redirect: "error",
     });
-    if (token && res.status === 401) throw new LibraryError("TMDB 令牌无效，请检查服务器配置", 503);
+    if (token && res.status === 401) throw new LibraryError("影视搜索令牌无效，请检查服务器配置", 503);
     if (!res.ok) throw unavailable();
     return (await res.json()) as T;
   } catch (e) {
@@ -52,7 +52,7 @@ async function get<T>(url: string, token?: string): Promise<T> {
 
 function tmdb<T>(path: string) {
   const token = process.env.TMDB_READ_TOKEN?.trim();
-  if (!token) throw new LibraryError("尚未配置 TMDB 读取令牌，仍可手动添加影视作品", 503);
+  if (!token) throw new LibraryError("尚未配置影视搜索令牌，仍可手动添加影视作品", 503);
   return get<T>("https://api.themoviedb.org/3/" + path + "&language=zh-CN", token);
 }
 function film(kind: "movie" | "tv", f: Film): Match {

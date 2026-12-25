@@ -1,5 +1,4 @@
 "use client";
-import Image from "next/image";
 import { useEffect, useState } from "react";
 import { ArrowUpDown, Check, ChevronRight, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button, cn } from "@/core/ui";
@@ -9,8 +8,9 @@ import { RatingControl, RatingLine } from "./rating";
 import { Picker } from "./picker";
 import { Editor, type Draft } from "./editor";
 
-const sorts = { updatedAt: "最近更新", createdAt: "加入时间", rating: "我的评分" };
+const sorts = { rating: "我的评分", updatedAt: "最近更新", createdAt: "加入时间" };
 type Sort = keyof typeof sorts;
+const defaultSort: Sort = "rating";
 function Continue({
   item,
   onEdit,
@@ -126,14 +126,14 @@ function Welcome({ add }: { add: () => void }) {
   );
 }
 
-export function Library({ initial, tmdb, selected }: { initial: Item[]; tmdb: boolean; selected?: Item }) {
+export function Library({ initial, filmSearchEnabled, selected }: { initial: Item[]; filmSearchEnabled: boolean; selected?: Item }) {
   const [items, setItems] = useState(initial);
   const [kind, setKind] = useState<Kind>(selected?.kind ?? "movie");
   const [status, setStatus] = useState<Status>(selected?.status ?? "done");
   const [query, setQuery] = useState("");
   const [year, setYear] = useState(0),
     [minimum, setMinimum] = useState(0);
-  const [sort, order] = useState<Sort>("updatedAt");
+  const [sort, order] = useState<Sort>(defaultSort);
   const [sheet, open] = useState<"picker" | "filters" | "sort" | "">("");
   const [draft, edit] = useState<Draft | undefined>(selected ? { row: selected } : undefined);
   const [pending, setPending] = useState("");
@@ -180,8 +180,12 @@ export function Library({ initial, tmdb, selected }: { initial: Item[]; tmdb: bo
         (!minimum || (i.rating ?? 0) >= minimum) &&
         [i.title, i.creator, i.cast, i.isbn].join(" ").toLowerCase().includes(query.trim().toLowerCase()),
     )
-    .sort((a, b) => (b[sort] ?? 0) - (a[sort] ?? 0) || b.updatedAt - a.updatedAt);
-  const active = status === "active" ? [...results].sort((a, b) => b.updatedAt - a.updatedAt) : [];
+    .sort((a, b) =>
+      (b[sort] ?? 0) - (a[sort] ?? 0) ||
+      (sort === "rating" ? (b.year ?? 0) - (a.year ?? 0) : 0) ||
+      b.updatedAt - a.updatedAt
+    );
+  const active = status === "active" ? results : [];
   function replace(row: Item) {
     setItems((prev) => [row, ...prev.filter((i) => i.id !== row.id)]);
     setError("");
@@ -235,7 +239,6 @@ export function Library({ initial, tmdb, selected }: { initial: Item[]; tmdb: bo
       reset();
       setKind(row.kind);
       setStatus(row.status);
-      order("updatedAt");
     }
     close();
   }
@@ -366,7 +369,7 @@ export function Library({ initial, tmdb, selected }: { initial: Item[]; tmdb: bo
                   className={cn(
                     tap,
                     "flex items-center justify-center gap-2 text-sm px-3 h-10 rounded-xl border border-border/80 bg-surface hover:text-primary",
-                    sort !== "updatedAt" && "text-primary",
+                    sort !== defaultSort && "text-primary",
                   )}
                 >
                   <ArrowUpDown size={16} />
@@ -466,23 +469,11 @@ export function Library({ initial, tmdb, selected }: { initial: Item[]; tmdb: bo
           </section>
         </>
       )}
-      <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 text-[11px] leading-5 text-muted pt-5 border-t border-border/70">
-        <div className="flex items-center gap-3">
-          资料来源
-          <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">
-            <Image src="/tmdb.svg" width={88} height={12} alt="TMDB" unoptimized />
-          </a>
-          <a href="https://openlibrary.org/" target="_blank" rel="noreferrer">
-            Open Library
-          </a>
-        </div>
-        <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
-      </footer>
       {sheet === "picker" && (
         <Picker
           initial={kind}
           items={items}
-          tmdb={tmdb}
+          filmSearchEnabled={filmSearchEnabled}
           close={close}
           select={(row, warning) => {
             open("");

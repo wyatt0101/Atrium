@@ -84,6 +84,7 @@ Atrium（中庭）是建筑中连通各个房间的中央大厅。这个项目�
 - 打开电影、电视剧时默认显示「已看」，书籍默认显示「已读」。切到「在看」可一键标记已看或逐集增加进度，在「在读」里可更新页数。评分从 0.5 到 5 星，点每颗星的左半边给半星，右半边给整星，也可用方向键调整或清空。海报墙和最低评分筛选支持半星。原「已放弃」作品显示在「想看」或「想读」里，历史日期仍保存在数据库中。
 - 在 Moments 输入 `@` 或点击「@作品」，输入名称并点选当前账号的收藏。发布后点击高亮文字打开作品，详情中的「查看相关 Moments」可以回看关联记录。作品改名后关联跟随更新，删除作品会移除封面和链接，感想原文保留。未点选的文字和邮件地址不会自动关联。
 - 书籍搜索使用 [Open Library](https://openlibrary.org/dev/docs/api/search)，无需密钥。优先匹配中文版本，年份取首版年份，页数、ISBN 和出版社取匹配版本。电影和电视剧使用 [TMDB](https://developer.themoviedb.org/docs/getting-started)。要启用影视搜索，在运行应用的设备上把 API Read Access Token 填入项目根目录 `.env.local` 的 `TMDB_READ_TOKEN`，重启应用后生效。请勿提交密钥。缺少令牌或资料源不可用时可手动添加。
+- ![TMDB](public/tmdb.svg) This product uses the TMDB API but is not endorsed or certified by TMDB.
 - 搜索及选择结果时，服务器会向对应资料源请求关键词、作品资料和图片。保存后的封面从本地读取。可上传 8 MiB、4000 万像素以内的静态 JPEG、PNG、WebP 或 AVIF，转为最大 900 × 1350 的 WebP 存在数据库旁的 `uploads/library/<账号 ID>/`。完整 ZIP 包含封面，个人 JSON 只含资料及封面路径。定时数据库备份不含封面文件。
 - 旧库可在项目根目录运行 `npm run db:library`，在线备份并校验数据库后创建 Library 作品表、关联表和索引。请先核对 `DATABASE_PATH`，默认使用 `data/app.db`。重复运行会跳过已有表，第一次保存作品也会自动执行相同升级。旧版 Library 也可在首次关联作品时自动补建关联表。
 

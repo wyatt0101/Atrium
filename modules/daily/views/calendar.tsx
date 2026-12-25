@@ -7,7 +7,7 @@ export function CalendarView({ userId, month, today }: { userId: number; month: 
   const pool = listInbox(userId).map((t) => ({ id: t.id, title: t.title, status: t.status, scheduledStart: t.scheduledStart }));
   return (
     // 从某一天返回时日历淡入；点进某一天时日历淡出
-    <ViewTransition enter={{ "nav-back": "fade-in", default: "none" }} exit={{ "nav-forward": "fade-out", default: "none" }} default="none">
+    <ViewTransition enter={{ "nav-back": "fade-in", default: "daily-reveal" }} exit={{ "nav-forward": "fade-out", default: "none" }} default="none">
       <MonthCalendar key={month} today={today} initialMonth={month} initialStats={getMonthSummary(userId, month)} initialPool={pool} />
     </ViewTransition>
   );

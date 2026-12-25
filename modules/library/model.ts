@@ -17,6 +17,13 @@ export type Item = Omit<typeof libraryItems.$inferSelect, "userId" | "started" |
 export type Entry = Omit<Item, "id" | "cover" | "createdAt" | "updatedAt">;
 export type Result = Entry & { poster: string; alternatePoster?: string };
 export const base = "/api/m/library";
+export function url(row: Item) {
+  return row.cover ? base + "/covers/" + row.id + "?v=" + row.cover : "";
+}
+export function progressLabel(row: Item) {
+  if (row.kind === "movie") return row.runtime ? row.runtime + " 分钟" : "电影";
+  return row.progress + (row.total ? " / " + row.total : "") + (row.kind === "tv" ? " 集" : " 页");
+}
 export function blank(kind: Kind): Result {
   return {
     kind,

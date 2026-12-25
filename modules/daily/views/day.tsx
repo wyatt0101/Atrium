@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { ViewTransition } from "react";
 import { BackToCalendar } from "../client/back-to-calendar";
+import { dayTransition } from "../client/morph";
 import { DayBoard } from "../client/day-board";
 import { listDayTasks, listMemosOfDay } from "../data";
 import { addDays, formatDateLabel, today } from "../date";
@@ -18,13 +19,13 @@ export function DayView({ userId, date, fromWeek }: { userId: number; date: stri
   return (
     <ViewTransition
       key={date}
-      enter={{ "nav-forward": "rise-in", "day-next": "slide-from-right", "day-prev": "slide-from-left", default: "none" }}
+      enter={{ "nav-forward": "rise-in", "day-next": "slide-from-right", "day-prev": "slide-from-left", default: "daily-reveal" }}
       exit={{ "nav-back": "fade-out", "day-next": "slide-to-left", "day-prev": "slide-to-right", default: "none" }}
       default="none"
     >
     <div className="space-y-4 sm:space-y-6">
       {/* 日期栏：和日历里被点击的方块是同一个“元素”，进出时互相变形 */}
-      <ViewTransition name={`day-${date}`} share="morph" default="none">
+      <ViewTransition {...dayTransition(date)}>
       <div className="flex items-center gap-0.5 rounded-2xl border border-border/70 bg-surface p-1 sm:flex-wrap sm:gap-2 sm:px-3 sm:py-2.5 shadow-card">
         <BackToCalendar date={date} fromWeek={fromWeek} />
         <Link href={`/m/daily/day/${addDays(date, -1)}${suffix}`} transitionTypes={["day-prev"]} className={navBtn} aria-label="前一天">

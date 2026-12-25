@@ -28,7 +28,7 @@ export default function PlatformLayout({ children }: LayoutProps<"/">) {
         <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:overflow-y-auto">
           <NavLink href="/">
             <House className="size-4" />
-            首页
+            Home
           </NavLink>
           {modules.map((m) => {
             const entries = (m.entries ?? []).map((e) => ({ ...e, href: `/m/${m.id}/${e.path}` }));

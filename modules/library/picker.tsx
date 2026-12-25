@@ -8,14 +8,14 @@ import { field, Poster, preview, request, Sheet, TypeBar, types } from "./ui";
 export function Picker({
   initial,
   items,
-  tmdb,
+  filmSearchEnabled,
   close,
   select,
   edit,
 }: {
   initial: Kind;
   items: Item[];
-  tmdb: boolean;
+  filmSearchEnabled: boolean;
   close: () => void;
   select: (v: Result, warning?: string) => void;
   edit: (item: Item) => void;
@@ -26,7 +26,7 @@ export function Picker({
   const [loading, setLoading] = useState("");
   const [error, setError] = useState("");
   const sequence = useRef(0);
-  const online = kind === "book" || tmdb;
+  const online = kind === "book" || filmSearchEnabled;
   function reset() {
     sequence.current++;
     setError("");
@@ -118,7 +118,7 @@ export function Picker({
         </form>
         {!online && (
           <p className="text-sm leading-6 text-muted">
-            尚未配置 TMDB 读取令牌。可以直接输入片名，手动填写资料和上传封面。
+            影视搜索暂未启用。可以直接输入片名，手动填写资料和上传封面。
           </p>
         )}
         {error && (

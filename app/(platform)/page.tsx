@@ -9,6 +9,7 @@ import {
   CircleCheck,
   Feather,
   Images,
+  Library,
   ListChecks,
   PencilLine,
   ReceiptText,
@@ -41,6 +42,9 @@ import { MemoGallery } from "@/modules/daily/client/memo-gallery";
 import { listPhotos } from "@/modules/daily/images";
 import { imageURL } from "@/modules/daily/image-model";
 import { financialRecap } from "@/modules/finance/recap";
+import { activePreview } from "@/modules/library/api";
+import { kinds, progressLabel, url, type Item } from "@/modules/library/model";
+import { Poster } from "@/modules/library/ui";
 import { Complete, RefreshHome, ReviewDate, ReviewList } from "./home-controls";
 import { Landscape } from "./landscape";
 
@@ -529,6 +533,65 @@ function RecentPhotos({ uid }: { uid: number }) {
   );
 }
 
+function ShelfItem({ item }: { item: Item }) {
+  const { kind, title, progress, total } = item;
+  return (
+    <Link
+      href={"/m/library?item=" + encodeURIComponent(item.id)}
+      className="group flex min-w-0 items-center gap-3 rounded-2xl bg-surface-2/65 p-2.5 transition-colors hover:bg-primary/10 focus-visible:outline-primary"
+    >
+      <Poster
+        kind={kind}
+        title={title}
+        src={url(item)}
+        className="w-14 rounded-lg motion-safe:transition-transform motion-safe:group-hover:-translate-y-0.5"
+      />
+      <div className="min-w-0 flex-1">
+        <p className="text-xs text-muted">
+          {kinds[kind]}{item.year && ` · ${item.year}`}
+        </p>
+        <p className="my-1 truncate text-sm font-semibold group-hover:text-primary" title={title}>{title}</p>
+        <p className="text-xs tabular-nums text-muted">
+          {kind === "movie" && !item.runtime ? "在看" : progressLabel(item)}
+        </p>
+        {total !== null && (
+          <div className="mt-2 h-1 overflow-hidden rounded-full bg-foreground/10" aria-hidden>
+            <div
+              className={cn("h-full rounded-full", kind === "tv" ? "bg-teal-500" : "bg-amber-500")}
+              style={{ width: (progress / total) * 100 + "%" }}
+            />
+          </div>
+        )}
+      </div>
+    </Link>
+  );
+}
+
+function HomeLibrary({ uid }: { uid: number }) {
+  const active = activePreview(uid);
+  return (
+    <section className={cn(panel, "@container p-4 sm:p-5")} aria-label="Library">
+      <div className="flex items-center justify-between">
+        <h2 className={heading}>
+          <Library size={18} className="text-primary" />
+          在看、在读
+        </h2>
+        <Link href="/m/library" className={smallLink}>
+          Library
+          <ArrowUpRight size={14} />
+        </Link>
+      </div>
+      {active.length ? (
+        <div className="mt-4 grid gap-3 @2xl:grid-cols-[repeat(auto-fit,minmax(13rem,1fr))]">
+          {active.map((item) => <ShelfItem key={item.id} item={item} />)}
+        </div>
+      ) : (
+        <p className="mt-3 text-sm text-muted">在 Library 将作品标为「在看」或「在读」，就能在这里查看进度。</p>
+      )}
+    </section>
+  );
+}
+
 async function Dashboard({ searchParams }: PageProps<"/">) {
   const user = await requireUser();
   const raw = (await searchParams).date,
@@ -543,7 +606,7 @@ async function Dashboard({ searchParams }: PageProps<"/">) {
       { ...m, href: "/m/" + m.id },
       ...(m.entries ?? []).map((e) => ({ ...e, href: "/m/" + m.id + "/" + e.path })),
     ])
-    .filter((m) => !["/m/daily", journal, "/m/finance"].includes(m.href));
+    .filter((m) => !["/m/daily", journal, "/m/finance", "/m/library"].includes(m.href));
   return (
     <div className="mx-auto max-w-[1200px] space-y-4 sm:space-y-5">
       <RefreshHome />
@@ -562,6 +625,7 @@ async function Dashboard({ searchParams }: PageProps<"/">) {
           </div>
         </div>
       )}
+      {getModule("library") && <HomeLibrary uid={user.id} />}
       {extra.map((m) => (
         <Link
           key={m.href}

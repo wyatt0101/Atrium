@@ -30,6 +30,17 @@ export function list(uid: number) {
     ? db.select().from(items).where(owner(uid)).orderBy(desc(items.updatedAt)).all().map(visible)
     : [];
 }
+export function activePreview(uid: number) {
+  if (!hasLibrary(db.$client)) return [];
+  return db
+    .select()
+    .from(items)
+    .where(and(owner(uid), eq(items.status, "active")))
+    .orderBy(desc(items.updatedAt), desc(items.id))
+    .limit(3)
+    .all()
+    .map(visible);
+}
 function find(uid: number, id: string) {
   const row = hasLibrary(db.$client) && db.select().from(items).where(where(uid, id)).get();
   if (!row) throw new LibraryError("找不到这部作品", 404);

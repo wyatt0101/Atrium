@@ -13,7 +13,7 @@ export async function Page({ slug, user, searchParams }: ModulePageContext) {
       key={selected?.id}
       selected={selected}
       initial={initial}
-      tmdb={!!process.env.TMDB_READ_TOKEN?.trim()}
+      filmSearchEnabled={!!process.env.TMDB_READ_TOKEN?.trim()}
     />
   );
 }

@@ -16,17 +16,25 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
-## Atrium 项目记忆（2026-12-24）
+## Atrium 项目记忆（2026-12-25）
 
 ### 协作偏好
 
 - 用中文，按步骤讲解。用户在学习开发和服务器运维，每给一条命令都要简短解释用途。涉及多台设备时说清楚在哪台设备、哪个目录执行。
 - 兼顾手机触控与电脑操作，尽量减少额外跳转和不必要的软键盘弹出。用独立临时数据库和测试账号验证，避免写入用户日常使用的数据。提交或推送前等用户明确要求。
 
-### 本阶段进度
+### 当前进度与优先级
 
-- 已完成 Finance 快速记账与密码保护、Daily 精简、Moments 收藏与原图、平台数据管理。用户已推送到 GitHub，阶段末 `main` 和 `origin/main` 均为 `803d61d`（Moments 图片上传）。已提供服务器升级步骤，尚未收到本次部署和真机验收结果。下次排查先确认服务器实际版本。
-- 本地 21 项自动化测试、类型检查、Lint 和 Webpack 生产构建通过。独立数据库下用 Chromium 模拟手机验证了上传失败重试、滑动看图、长按排序、Daily 查看和原图下载，解压完整备份后逐字节核对过原图。默认 Turbopack 构建在本次测试环境受端口权限限制。
+- 用户决定先优化其他功能，暂停图书板块，等用户明确恢复后再处理书源和网络问题。下一项优化尚未指定。Trips 仍在 README 的候选清单中。近期用户希望节省每周额度，优先做与变更直接相关的检查。
+- 首页 Dashboard（已去掉「一日小结」）、Daily 周视图、Moments 照片墙和竖图滚动修复已完成。记录时本地 `main` 与 `origin/main` 均为 `212099c`（Library）。用户已确认部署 Library，服务器具体提交号未单独核实。
+- Library 已按用户要求移除实验书源和来源选择。后端固定用 TMDB 查影视、Open Library 查书，前端不显示来源。默认按评分降序，同分按发行年份降序，未评分排最后。
+
+### Library 与暂缓的图书搜索
+
+- Library 管理电影、电视剧和书籍，默认打开已看或已读。支持半星评分（0.5 至 5 星）、进度、封面、筛选和手动录入。Moments 可用 `@` 关联作品，详情可回看关联记录。封面保存在数据库旁的 `uploads/library/<账号 ID>/`，包含在完整 ZIP 内。
+- 线上影视搜索使用 TMDB，令牌来自服务器 `.env.local` 的 `TMDB_READ_TOKEN`。用户在服务器 `/etc/hosts` 添加临时映射 `18.165.122.27 api.themoviedb.org # Atrium-TMDB` 后确认电影和电视剧可查询。CDN 地址可能变化，若再次失败先核对解析、连接和该映射，不把此 IP 写死在代码里。
+- 线上书源为 Open Library。服务器可访问百度、GitHub、npm，但 Open Library 和 Bangumi 的 DNS 结果异常，临时指定其他 IP 后仍出现连接重置。具体原因未定。恢复时先验证服务器能否直连搜索、详情和封面，必要时再评估仅转发图书请求的服务（如 Cloudflare Workers）。尚未部署中转。
+- 用户希望在服务器上用一个书源支持中文书名、版本和清晰封面，重视成本。恢复排查时可用《霍乱时期的爱情》验证中文检索。
 
 ### 私有部署
 
@@ -42,7 +50,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Mac 登录阿里云服务器时，用户目前通过公网 TCP 22 使用 root 密码。用户决定暂时保持现状，暂不切换为密钥登录或仅通过 Tailscale 管理服务器。
 - 服务器从 GitHub 拉取代码使用独立的只读 Deploy Key，仓库地址已从 HTTPS 切换到 `git@github.com:wyatt0101/Atrium.git`。这把密钥只用于服务器访问仓库，与 Mac 登录服务器的凭证分开。
 - 在 Mac 上开发并推送到 `main`。用户已确认完成首次 Finance 部署和数据库结构同步。更新前在服务器 `/opt/atrium` 核对分支、工作区、当前提交和数据库路径，做好备份，用 `git pull --ff-only origin main` 拉取代码，再用 `pm2 stop atrium` 暂停服务。依赖变化时用 `npm ci --include=dev` 安装锁定版本和构建工具。
-- 升级已有库优先使用专项脚本。旧库缺收藏字段时用 `npm run db:memo-favorites` 补列，本次用 `npm run db:memo-images` 添加图片表和索引。两者读取 `.env.local`，变更前备份并校验，已有结构会跳过。首次上传也会自动升级图片表。Finance 首次设置密码自动建表。本次无需全库同步。其他结构变化如需 `db:push`，先核对目标库和 SQL，遇到可能丢失数据的操作先停下检查。
+- 升级已有库优先使用专项脚本。旧库缺收藏字段时用 `npm run db:memo-favorites` 补列，`npm run db:memo-images` 添加图片表和索引，`npm run db:library` 添加作品及关联表。脚本读取 `.env.local`，变更前备份并校验，已有结构会跳过。Finance 首次设置密码自动建表。其他结构变化如需 `db:push`，先核对目标库和 SQL，遇到可能丢失数据的操作先停下检查。
 - 本次建议用 `npm run build -- --webpack` 生成生产构建，成功后用 `pm2 restart atrium` 复用原启动参数。检查 PM2 状态、本机登录页、Tailscale HTTPS、旧记录、上传及下载。单纯更新代码无需重新配置 SSH、PM2 自启或 Tailscale。
 
 ### Daily 与 Finance

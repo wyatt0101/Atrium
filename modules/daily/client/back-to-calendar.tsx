@@ -4,31 +4,60 @@
 import { CalendarDays } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { monthGrid, monthOf } from "../date";
-import { armMorph } from "./morph";
+import { isDateString, monthGrid, monthOf } from "../date";
+import { dayTransition } from "./morph";
 
 const ORIGIN_KEY = "daily.calendar.origin";
 type Router = ReturnType<typeof useRouter>;
 
-export function saveCalendarOrigin(href: string, month: string) {
+type Origin = { href: string; path?: string; month: string; y: number; date?: string };
+
+function writeOrigin(origin: Origin) {
   try {
-    sessionStorage.setItem(ORIGIN_KEY, JSON.stringify({ href, month }));
+    sessionStorage.setItem(ORIGIN_KEY, JSON.stringify(origin));
   } catch {}
+}
+
+// 本地翻月不会更改地址。切过月后返回对应的月份路由，即使 Next 已释放原页面也能恢复。
+export function saveCalendarOrigin(month: string, initialMonth: string) {
+  const path = window.location.pathname;
+  const href = month === initialMonth ? path : `/m/daily/month/${month}`;
+  writeOrigin({ href, path, month, y: window.scrollY });
+}
+
+function readOrigin(): Origin | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(ORIGIN_KEY) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+export function takeCalendarReturn() {
+  const origin = readOrigin();
+  if (!origin) return;
+  try {
+    sessionStorage.removeItem(ORIGIN_KEY);
+  } catch {}
+  if (![origin.path, origin.href].includes(window.location.pathname)) return;
+  return { y: origin.y, date: isDateString(origin.date) ? origin.date : undefined };
 }
 
 /** 返回地址：如果进来时那一页日历包含这一天，就回到原地址；否则回到这一天所在的月份 */
 export function calendarHrefFor(date: string) {
   if (typeof window !== "undefined" && window.location.pathname.endsWith("/week")) return "/m/daily/week/" + date;
-  try {
-    const o = JSON.parse(sessionStorage.getItem(ORIGIN_KEY) ?? "null") as { href?: string; month?: string } | null;
-    if (o?.href?.startsWith("/m/daily") && o.month && monthGrid(o.month).includes(date)) return o.href;
-  } catch {}
+  const o = readOrigin();
+  if (o?.href?.startsWith("/m/daily") && o.month && monthGrid(o.month).includes(date)) return o.href;
   return `/m/daily/month/${monthOf(date)}`;
 }
 
 export function goBackToCalendar(router: Router, date: string) {
-  armMorph(date);
-  router.push(calendarHrefFor(date), { scroll: false, transitionTypes: ["nav-back"] });
+  const href = calendarHrefFor(date);
+  if (!href.startsWith("/m/daily/week/")) {
+    const origin = readOrigin();
+    writeOrigin(origin?.href === href ? { ...origin, date } : { href, date, month: monthOf(date), y: 0 });
+  }
+  router.push(href, { scroll: false, transitionTypes: ["nav-back", dayTransition(date).name] });
 }
 
 /** 日期栏左上角的「日历」按钮；进入页面时预加载返回地址 */
@@ -36,7 +65,6 @@ export function BackToCalendar({ date, fromWeek }: { date: string; fromWeek: boo
   const router = useRouter();
   useEffect(() => {
     router.prefetch(calendarHrefFor(date));
-    armMorph(date); // 用浏览器的后退按钮返回日历时也能正确变形
   }, [router, date]);
   return (
     <button

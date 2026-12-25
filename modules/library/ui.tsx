@@ -1,9 +1,11 @@
+"use client";
 import { Artwork } from "./artwork";
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Clapperboard, Tv, X } from "lucide-react";
 import { cn } from "@/core/ui";
-import { base, kinds, LibraryError, type Kind, type Item, type Result } from "./model";
+import { base, kinds, LibraryError, type Kind, type Result } from "./model";
+export { progressLabel, url } from "./model";
 
 export const icon = { movie: Clapperboard, tv: Tv, book: BookOpen };
 export const tap =
@@ -21,9 +23,6 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
   });
   if (!response.ok) throw new LibraryError(data.error || "操作失败，请重试", response.status);
   return data;
-}
-export function url(row: Item) {
-  return row.cover ? base + "/covers/" + row.id + "?v=" + row.cover : "";
 }
 export function preview(row: Result) {
   return row.poster
@@ -185,7 +184,3 @@ export function TypeBar<T extends Kind>({
   );
 }
 export const types = ["movie", "tv", "book"] as const;
-export function progressLabel(row: Item) {
-  if (row.kind === "movie") return row.runtime ? row.runtime + " 分钟" : "电影";
-  return row.progress + (row.total ? " / " + row.total : "") + (row.kind === "tv" ? " 集" : " 页");
-}
