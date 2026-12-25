@@ -24,7 +24,7 @@ export function Page({ slug, user }: ModuleContext) {
             {items.map((item) => (
               <li key={item.id} className="flex items-center justify-between py-2 text-sm">
                 <span>{item.title}</span>
-                <DeleteButton id={item.id} />
+                <DeleteButton id={item.id} title={item.title} />
               </li>
             ))}
           </ul>

@@ -8,7 +8,8 @@ export async function callApi<T = unknown>(path: string, method = "GET", body?: 
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     const message = data?.error ?? `请求失败（${res.status}）`;
-    alert(message);
+    // 删除错误由确认框就地显示，保留当前记录供用户重试。
+    if (method !== "DELETE") alert(message);
     throw new Error(message);
   }
   return (res.status === 204 ? null : await res.json()) as T;

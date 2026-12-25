@@ -52,7 +52,7 @@ export function QuickAdd({
     if (!open) return;
     const raf = requestAnimationFrame(() => inputRef.current?.focus());
     function onKey(e: KeyboardEvent) {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
       e.preventDefault();
       close();
     }

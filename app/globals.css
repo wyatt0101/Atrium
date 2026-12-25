@@ -64,6 +64,24 @@ body {
   scrollbar-color: var(--border) transparent;
 }
 
+html:has(.delete-confirm[open]) {
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .delete-confirm[open] {
+    animation: confirm-in 190ms cubic-bezier(0.2, 0.75, 0.2, 1);
+  }
+  .delete-confirm[open]::backdrop {
+    animation: vt-fade 150ms ease-out;
+  }
+}
+@keyframes confirm-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+}
+
 /* ───────── 页面过渡（React <ViewTransition>） ───────── */
 
 /* 整页不做默认的淡入淡出（否则每次 router.refresh 都会闪一下），只让标注过的元素动 */

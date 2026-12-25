@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button, Input } from "@/core/ui";
+import { DeleteAction } from "@/core/ui/delete-action";
 
 const API = "/api/m/template_module";
 
@@ -33,18 +34,20 @@ export function AddItemForm() {
   );
 }
 
-export function DeleteButton({ id }: { id: number }) {
+export function DeleteButton({ id, title }: { id: number; title: string }) {
   const router = useRouter();
   return (
-    <Button
-      variant="ghost"
-      className="px-2 py-1 text-muted"
-      onClick={async () => {
-        await fetch(`${API}/${id}`, { method: "DELETE" });
+    <DeleteAction
+      heading="删除记录？"
+      subject={title}
+      className="rounded-xl px-2 py-1 text-muted hover:bg-danger/10 hover:text-danger"
+      onDelete={async () => {
+        const res = await fetch(`${API}/${id}`, { method: "DELETE" });
+        if (!res.ok) throw new Error("删除失败，请稍后重试。");
         router.refresh();
       }}
     >
       删除
-    </Button>
+    </DeleteAction>
   );
 }

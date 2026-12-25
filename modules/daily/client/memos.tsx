@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/core/ui";
+import { DeleteAction } from "@/core/ui/delete-action";
 import { addDays, formatMinutes, nowMinute, today } from "../date";
 import type { Mention } from "@/core/data/mentions";
 import type { MemoEntry } from "../data";
@@ -361,12 +362,9 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
   }
 
   async function remove() {
-    if (!confirm("确定删除这条 Moment 吗？")) return;
-    try {
-      await callApi(`/memos/${memo.id}`, "DELETE");
-      actions.deleted(memo.id);
-      router.refresh();
-    } catch {}
+    await callApi(`/memos/${memo.id}`, "DELETE");
+    actions.deleted(memo.id);
+    router.refresh();
   }
 
   return (
@@ -429,16 +427,18 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
                 >
                   <Pencil className="size-3.5" />
                 </button>
-                <button
-                  type="button"
+                <DeleteAction
                   title="删除"
                   aria-label="删除"
                   disabled={saving}
-                  onClick={remove}
+                  heading="删除这条 Moment？"
+                  subject={memo.content.trim() || `${memo.date} · ${formatMinutes(memo.minute)}`}
+                  description={memo.images.length ? `这条记录和其中的 ${memo.images.length} 张照片将一起移除，无法在应用内恢复。` : undefined}
+                  onDelete={remove}
                   className={cn(secondaryAction, "hover:text-danger")}
                 >
                   <Trash2 className="size-3.5" />
-                </button>
+                </DeleteAction>
                 <button
                   type="button"
                   aria-label={favorite ? "取消收藏" : "收藏"}

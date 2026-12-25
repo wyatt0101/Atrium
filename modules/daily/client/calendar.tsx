@@ -21,6 +21,7 @@ import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, ViewTransition, type ReactNode } from "react";
 import { Button, cn } from "@/core/ui";
+import { DeleteAction } from "@/core/ui/delete-action";
 import type { CalendarTask, DayStat } from "../data";
 import { addMonths, formatMinutes, monthGrid, monthOf } from "../date";
 import { callApi } from "./api";
@@ -235,10 +236,9 @@ export function MonthCalendar({
     save(callApi(`/tasks/${task.id}`, "PATCH", { status: "done" })).catch(resync);
   }
 
-  function deleteFromPool(task: CalendarTask) {
-    if (!confirm(`删除「${task.title}」？`)) return;
+  async function deleteFromPool(task: CalendarTask) {
+    await save(callApi(`/tasks/${task.id}`, "DELETE"));
     setPool((p) => p.filter((t) => t.id !== task.id));
-    save(callApi(`/tasks/${task.id}`, "DELETE")).catch(resync);
   }
 
   function moveTask({ task, from }: DragData, to: string | null) {
@@ -721,7 +721,7 @@ function FloatingPool({
   draggingId: number | null;
   onAdd: (title: string) => Promise<void>;
   onComplete: (t: CalendarTask) => void;
-  onDelete: (t: CalendarTask) => void;
+  onDelete: (t: CalendarTask) => Promise<void>;
 }) {
   const collapsed = useSyncExternalStore(subscribePref, () => readPref("daily.pool.collapsed", false), () => false);
   const setCollapsed = (v: boolean) => writePref("daily.pool.collapsed", v);
@@ -914,7 +914,7 @@ function FloatingPool({
   );
 }
 
-function PoolItem({ index, task, hidden, onComplete, onDelete }: { index: number; task: CalendarTask; hidden: boolean; onComplete: () => void; onDelete: () => void }) {
+function PoolItem({ index, task, hidden, onComplete, onDelete }: { index: number; task: CalendarTask; hidden: boolean; onComplete: () => void; onDelete: () => Promise<void> }) {
   const { setNodeRef, listeners, attributes } = useDraggable({ id: `pool-${task.id}`, data: { task, from: null } satisfies DragData });
   return (
     <motion.li
@@ -937,15 +937,16 @@ function PoolItem({ index, task, hidden, onComplete, onDelete }: { index: number
         className="flex size-4 shrink-0 items-center justify-center rounded-full border-2 border-border transition hover:border-success hover:bg-success/10"
       />
       <span className="min-w-0 flex-1 truncate">{task.title}</span>
-      <button
-        type="button"
+      <DeleteAction
         aria-label="删除"
         title="删除"
-        onClick={onDelete}
+        heading="删除任务？"
+        subject={task.title}
+        onDelete={onDelete}
         className="rounded-md p-2 text-muted transition sm:p-0.5 pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-danger"
       >
         <Trash2 className="size-3.5" />
-      </button>
+      </DeleteAction>
       <GripVertical className="size-3.5 shrink-0 text-muted/50" />
     </motion.li>
   );

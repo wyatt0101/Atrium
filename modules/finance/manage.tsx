@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Download, History, Pencil, Plus, Scale, Trash2 } from "lucide-react";
 import { Button, Card, Input, cn } from "@/core/ui";
+import { DeleteAction } from "@/core/ui/delete-action";
 import { AccountIcon } from "@/core/finance/account-picker";
 import { AccountTypeChoices, ColorChoices, CurrencyChoices, nextColor } from "./account-fields";
 import { FinanceDownload } from "@/core/finance/pin-ui";
@@ -27,6 +28,7 @@ import { Empty, heading } from "./charts";
 
 type Props = { book: VisibleView; today: string };
 type Close = { close: () => void };
+const deleteStyle = "flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-danger/10 text-sm font-medium text-danger transition hover:bg-danger/15 active:scale-[0.98]";
 const parse = (form: FormData, name: string, places: number, desc: string) => {
   const n = parseDecimal(String(form.get(name)), places);
   if (!Number.isFinite(n)) throw new Error(desc + "格式有误，请填写数字，最多 " + places + " 位小数");
@@ -75,7 +77,6 @@ function AccountEditor({ book, today, a, close }: Props & Close & { a?: Account 
   const [color, setColor] = useState(() => a?.color.toLowerCase() ?? nextColor(book.accounts));
   const [currency, setCurrency] = useState<Currency>(a?.currency ?? "CNY");
   const [date, setDate] = useState(a?.opened ?? today);
-  const [deleting, setDeleting] = useState(false);
   const used = a && book.current.list.find((row) => row.account.id === a.id)?.hasHistory;
   const [history, setHistory] = useState(false);
   const starting = history || !!used;
@@ -93,23 +94,6 @@ function AccountEditor({ book, today, a, close }: Props & Close & { a?: Account 
       rate,
     });
   }
-  if (deleting && a)
-    return (
-      <Sheet
-        key="delete"
-        title="删除账户"
-        close={close}
-        button="确认删除账户"
-        submit={() => request("accounts/" + a.id, "DELETE")}
-      >
-        <p className="text-sm leading-relaxed break-all">
-          确定永久删除「{a.name}」吗？余额将从总资产中移除，此操作无法撤销。
-        </p>
-        <Button variant="ghost" onClick={close}>
-          取消
-        </Button>
-      </Sheet>
-    );
   return (
     <Sheet title={a ? "编辑账户" : "添加账户"} close={close} submit={save}>
       <Field title="账户名称">
@@ -194,10 +178,19 @@ function AccountEditor({ book, today, a, close }: Props & Close & { a?: Account 
           {used ? (
             <p className="text-xs text-muted">已有流水或估值，无法直接删除。归档后不再用于新账单。</p>
           ) : (
-            <Button variant="danger" className="w-full" onClick={() => setDeleting(true)}>
+            <DeleteAction
+              heading="删除账户？"
+              subject={a.name}
+              description="账户余额将从总资产中移除，删除后无法恢复。"
+              className={deleteStyle}
+              onDelete={async () => {
+                await request("accounts/" + a.id, "DELETE");
+                close();
+              }}
+            >
               <Trash2 size={15} />
               删除账户
-            </Button>
+            </DeleteAction>
           )}
         </div>
       )}
@@ -254,7 +247,6 @@ function RateEditor({ book, close, today, currency }: Props & Close & { currency
 }
 function ValuationEditor({ book, a, today, close }: Props & Close & { a: Account }) {
   const [day, setDay] = useState(today);
-  const [error, setError] = useState("");
   const request = useAccountRequest();
   const history = book.valuations.filter((v) => v.accountId === a.id);
   const current = history.find((v) => v.date === day);
@@ -293,11 +285,6 @@ function ValuationEditor({ book, a, today, close }: Props & Close & { a: Account
       <p className="text-xs leading-relaxed text-muted">
         市值应包含当天所有资金变动，不计入收支。同一天再次保存将替换原估值，之后的转入、转出会继续累计。
       </p>
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
       <div className="max-h-48 overflow-auto">
         {history.map((v) => (
           <div key={v.id} className="flex items-center gap-4 text-sm">
@@ -309,17 +296,16 @@ function ValuationEditor({ book, a, today, close }: Props & Close & { a: Account
               {v.date}
               <span>{money(v.value, a.currency)}</span>
             </button>
-            <button
-              type="button"
-              className="text-muted hover:text-danger"
+            <DeleteAction
+              className="grid size-9 place-items-center rounded-xl text-muted hover:bg-danger/10 hover:text-danger"
               aria-label={"删除 " + v.date + " 估值"}
-              onClick={() => {
-                if (confirm("确认删除这条估值？"))
-                  request("valuations/" + v.id, "DELETE").catch((e) => setError(e.message));
-              }}
+              heading="删除这条估值？"
+              subject={`${a.name} · ${v.date} · ${money(v.value, a.currency)}`}
+              description="账户市值将根据剩余记录重新计算。"
+              onDelete={() => request("valuations/" + v.id, "DELETE")}
             >
               <Trash2 size={15} />
-            </button>
+            </DeleteAction>
           </div>
         ))}
       </div>
@@ -427,7 +413,7 @@ export function Accounts({ book, today, open }: Props & { open: (accountId: numb
 }
 export function Settings({ book }: { book: View }) {
   const [kind, setKind] = useState<Flow>("expense");
-  const [edit, set] = useState<{ c?: Category; parent?: Category; deleting?: boolean }>();
+  const [edit, set] = useState<{ c?: Category; parent?: Category }>();
   const roots = book.categories.filter((c) => c.kind === kind && !c.parentId);
   const c = edit?.c,
     p = edit?.parent;
@@ -473,38 +459,29 @@ export function Settings({ book }: { book: View }) {
       ) : (
         <Empty>请添加一个分类</Empty>
       )}
-      {edit?.deleting && c && p ? (
+      {edit && (
         <Sheet
-          key="delete-category"
-          title="删除子分类"
+          title={(c ? "编辑" : "添加") + (p ? p.name + " · 子分类" : "一级分类")}
           close={() => set(undefined)}
-          button="确认删除子分类"
-          submit={() => request("categories/" + c.id, "DELETE")}
+          submit={save}
         >
-          <p className="text-sm leading-relaxed break-all">
-            确定删除「{c.name}」吗？所有相关流水将归到「{p.name}」，金额和账户余额不变。
-            删除后无法恢复原分类。想保留历史分类名称，可以改用归档。
-          </p>
-          <Button variant="ghost" onClick={() => set({ c, parent: p })}>
-            取消
-          </Button>
+          <CategoryTheme item={c} icon={p?.icon ?? "🏷️"} color={p?.color ?? "#5b5bd6"} />
+          {c && p && (
+            <DeleteAction
+              heading="删除子分类？"
+              subject={c.name}
+              description={`相关流水将归到「${p.name}」，金额和余额不变。若要保留原分类名称，可以改用归档。`}
+              className={deleteStyle}
+              onDelete={async () => {
+                await request("categories/" + c.id, "DELETE");
+                set(undefined);
+              }}
+            >
+              <Trash2 size={15} />
+              删除子分类
+            </DeleteAction>
+          )}
         </Sheet>
-      ) : (
-        edit && (
-          <Sheet
-            title={(c ? "编辑" : "添加") + (p ? p.name + " · 子分类" : "一级分类")}
-            close={() => set(undefined)}
-            submit={save}
-          >
-            <CategoryTheme item={c} icon={p?.icon ?? "🏷️"} color={p?.color ?? "#5b5bd6"} />
-            {c && p && (
-              <Button variant="danger" onClick={() => set({ c, parent: p, deleting: true })}>
-                <Trash2 size={15} />
-                删除子分类
-              </Button>
-            )}
-          </Sheet>
-        )
       )}
     </div>
   );

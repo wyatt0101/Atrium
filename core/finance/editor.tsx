@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import Link from "next/link";
 import { ArrowRightLeft, Check, Eye, EyeOff, Trash2, X } from "lucide-react";
 import { Button, cn, Input } from "@/core/ui";
+import { DeleteAction } from "@/core/ui/delete-action";
 import {
   compact,
   decimal,
@@ -65,7 +66,7 @@ export function Sheet({
   close: () => void;
   children: ReactNode;
   submit?: (data: FormData) => Promise<unknown>;
-  remove?: () => Promise<unknown>;
+  remove?: { subject: string; run: () => Promise<unknown> };
   button?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -130,16 +131,20 @@ export function Sheet({
         {submit && (
           <div className="mt-5 flex items-center gap-3">
             {remove && (
-              <Button
-                variant="danger"
+              <DeleteAction
                 aria-label="删除"
+                heading="删除这笔流水？"
+                subject={remove.subject}
+                description="账户余额和收支统计将同步更新，删除后无法恢复。"
+                className="grid size-11 place-items-center rounded-xl bg-danger/10 text-danger transition hover:bg-danger/20 active:scale-95"
                 disabled={busy}
-                onClick={() => {
-                  if (confirm("确认删除这条记录？账户余额和统计将同步更新。")) void run(remove);
+                onDelete={async () => {
+                  await remove.run();
+                  close();
                 }}
               >
                 <Trash2 size={17} />
-              </Button>
+              </DeleteAction>
             )}
             <Button type="submit" className="h-11 flex-1" disabled={busy}>
               {busy ? "保存中…" : button}
@@ -257,7 +262,10 @@ export function EntryEditor({
       title={entry ? "编辑账单" : "记一笔"}
       close={close}
       submit={save}
-      remove={entry ? () => request("transactions/" + entry.id, "DELETE") : undefined}
+      remove={entry ? {
+        subject: `${entry.date} · ${kinds[entry.kind]} ${money(entry.amount, accounts.find((v) => v.id === entry.accountId)!.currency)}`,
+        run: () => request("transactions/" + entry.id, "DELETE"),
+      } : undefined}
     >
       <div className="flex rounded-xl bg-surface-2 p-1">
         {(Object.keys(kinds) as Kind[]).map((k) => (

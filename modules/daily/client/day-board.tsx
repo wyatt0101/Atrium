@@ -22,6 +22,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useFinance } from "@/core/finance/client";
 import type { DailyExpenses } from "@/core/finance/model";
 import { cn } from "@/core/ui";
+import { DeleteAction } from "@/core/ui/delete-action";
 import { addDays, DAY_MINUTES, formatDateLabel, formatDuration, formatMinutes, parseTime, today } from "../date";
 import type { MemoEntry } from "../data";
 import type { Task } from "../schema";
@@ -101,10 +102,10 @@ export function DayBoard({
       setTasks((list) => list.filter((x) => x.id !== t.id));
       act(() => callApi(`/tasks/${t.id}`, "PATCH", { plannedDate: null }));
     },
-    remove: (t) => {
-      if (!confirm(`删除「${t.title}」？`)) return;
+    remove: async (t) => {
+      await callApi(`/tasks/${t.id}`, "DELETE");
       setTasks((list) => list.filter((x) => x.id !== t.id));
-      act(() => callApi(`/tasks/${t.id}`, "DELETE"));
+      router.refresh();
     },
   };
 
@@ -294,7 +295,7 @@ type TileActions = {
   toggle: (t: Task) => void;
   tomorrow: (t: Task) => void;
   toInbox: (t: Task) => void;
-  remove: (t: Task) => void;
+  remove: (t: Task) => Promise<void>;
 };
 
 const TONES = {
@@ -539,23 +540,32 @@ function TileView({ task, date, actions, overlay }: { task: Task; date: string; 
           <TileBtn title="放回任务池" onClick={() => actions.toInbox(task)}>
             <Inbox className="size-3.5" />
           </TileBtn>
-          <TileBtn title="删除" onClick={() => actions.remove(task)} className="hover:text-danger">
+          <DeleteAction
+            title="删除"
+            aria-label="删除"
+            heading="删除任务？"
+            subject={task.title}
+            description={onTimeline ? "时刻表中的安排也会移除，删除后无法恢复。" : undefined}
+            onDelete={() => actions.remove(task)}
+            className={cn(tileButton, "hover:text-danger")}
+          >
             <Trash2 className="size-3.5" />
-          </TileBtn>
+          </DeleteAction>
         </div>
       )}
     </div>
   );
 }
 
-function TileBtn({ title, onClick, className, children }: { title: string; onClick: () => void; className?: string; children: ReactNode }) {
+const tileButton = "flex size-10 lg:size-7 items-center justify-center rounded-lg text-muted transition hover:bg-surface-2";
+function TileBtn({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       title={title}
       aria-label={title}
       onClick={onClick}
-      className={cn("flex size-10 lg:size-7 items-center justify-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-foreground", className)}
+      className={cn(tileButton, "hover:text-foreground")}
     >
       {children}
     </button>

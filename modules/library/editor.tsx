@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Camera, ChevronDown, ChevronRight, Feather, Pencil, Trash2 } from "lucide-react";
 import { RatingControl } from "./rating";
 import { Button, cn } from "@/core/ui";
+import { DeleteAction } from "@/core/ui/delete-action";
 import { kinds, labels, statuses, transition, type Item, type Result } from "./model";
 import { chip, field, Poster, preview, Sheet, url } from "./ui";
 
@@ -28,8 +29,7 @@ export function Editor({ draft, close, save, remove }: Props) {
   const [local, setLocal] = useState("");
   const [clear, setClear] = useState(false);
   const [busy, lock] = useState(false),
-    [error, setError] = useState(""),
-    [deleting, confirmDelete] = useState(false);
+    [error, setError] = useState("");
   const [editing, setEditing] = useState(!old);
   const book = v.kind === "book",
     movie = v.kind === "movie";
@@ -93,10 +93,6 @@ export function Editor({ draft, close, save, remove }: Props) {
     lock(true);
     setError("");
     try {
-      if (deleting) {
-        await remove();
-        return;
-      }
       if (!v.title.trim()) throw new Error("请填写作品名称");
       if (v.total && v.progress > v.total) throw new Error("当前进度超过了总数");
       let data = v;
@@ -188,7 +184,7 @@ export function Editor({ draft, close, save, remove }: Props) {
     </div>
   );
   return (
-    <Sheet title={deleting ? "删除作品" : old ? "作品详情" : "添加" + kinds[v.kind]} close={close} busy={busy}>
+    <Sheet title={old ? "作品详情" : "添加" + kinds[v.kind]} close={close} busy={busy}>
       <form
         className="min-h-0 flex flex-col"
         onSubmit={(e) => {
@@ -197,176 +193,168 @@ export function Editor({ draft, close, save, remove }: Props) {
         }}
       >
         <div className="min-h-0 overflow-y-auto overscroll-contain thin-scroll space-y-4 px-5 pb-5 sm:px-6 sm:space-y-5">
-          {deleting ? (
-            <p className="break-words py-4 leading-7">
-              确定删除《{v.title}》吗？封面、进度和评分也会一并移除。
-            </p>
-          ) : (
-            <>
-              {draft.warning && <p className="text-sm text-muted">{draft.warning}</p>}
-              <div
-                className={cn(
-                  "relative isolate flex items-start gap-4 rounded-2xl sm:gap-5",
-                  !editing && "bg-gradient-to-br from-primary/[.08] via-background to-background p-3 sm:p-4",
+          {draft.warning && <p className="text-sm text-muted">{draft.warning}</p>}
+          <div
+            className={cn(
+              "relative isolate flex items-start gap-4 rounded-2xl sm:gap-5",
+              !editing && "bg-gradient-to-br from-primary/[.08] via-background to-background p-3 sm:p-4",
+            )}
+          >
+            <div className="w-[30%] max-w-28 shrink-0 space-y-1.5">
+              <label className="relative block cursor-pointer">
+                <Poster
+                  key={src}
+                  className="w-full rounded-[10px] shadow-md text-xs"
+                  kind={v.kind}
+                  title={v.title}
+                  src={src}
+                  onFailure={() => setFailed(true)}
+                />
+                {editing && (
+                  <span className="absolute bottom-1.5 right-1.5 grid size-8 place-items-center bg-black/55 backdrop-blur-md rounded-full text-white">
+                    <Camera size={16} />
+                  </span>
                 )}
-              >
-                <div className="w-[30%] max-w-28 shrink-0 space-y-1.5">
-                  <label className="relative block cursor-pointer">
-                    <Poster
-                      key={src}
-                      className="w-full rounded-[10px] shadow-md text-xs"
-                      kind={v.kind}
-                      title={v.title}
-                      src={src}
-                      onFailure={() => setFailed(true)}
-                    />
-                    {editing && (
-                      <span className="absolute bottom-1.5 right-1.5 grid size-8 place-items-center bg-black/55 backdrop-blur-md rounded-full text-white">
-                        <Camera size={16} />
-                      </span>
+                <input
+                  type="file"
+                  aria-label="选择封面"
+                  className="sr-only"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  onChange={(e) => {
+                    const image = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!image) return;
+                    if (image.size > 8 * 1024 * 1024) {
+                      setError("请选择 8 MB 以内的图片");
+                      return;
+                    }
+                    setFailed(false);
+                    upload(image);
+                    setLocal(URL.createObjectURL(image));
+                    setClear(false);
+                    setError("");
+                  }}
+                />
+              </label>
+              {failed && remote && !file && (
+                <button
+                  type="button"
+                  className="w-full text-xs text-primary"
+                  onClick={() => {
+                    setFailed(false);
+                    setRetry((n) => n + 1);
+                  }}
+                >
+                  重试加载
+                </button>
+              )}
+              {src && editing && (
+                <button
+                  type="button"
+                  className="w-full text-xs text-muted"
+                  onClick={() => {
+                    upload(undefined);
+                    setLocal("");
+                    setClear(true);
+                    setFailed(false);
+                    patch({ poster: "" });
+                  }}
+                >
+                  {failed ? "不使用封面" : "移除封面"}
+                </button>
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-2 self-center">
+              <p className="text-xs text-primary font-medium tracking-wide">
+                {[kinds[v.kind], v.year, v.runtime && v.runtime + " 分钟"].filter(Boolean).join(" · ")}
+              </p>
+              {editing ? (
+                text("title", "作品名称")
+              ) : (
+                <h3 className="font-semibold text-[19px] sm:text-[22px] leading-snug break-words">
+                  {v.title}
+                </h3>
+              )}
+              {!editing && (
+                <>
+                  <div className="space-y-1 text-[13px] leading-5 text-muted break-words">
+                    {v.creator && (
+                      <p>
+                        {book ? "作者" : "导演"}　{v.creator}
+                      </p>
                     )}
-                    <input
-                      type="file"
-                      aria-label="选择封面"
-                      className="sr-only"
-                      accept="image/jpeg,image/png,image/webp,image/avif"
-                      onChange={(e) => {
-                        const image = e.target.files?.[0];
-                        e.target.value = "";
-                        if (!image) return;
-                        if (image.size > 8 * 1024 * 1024) {
-                          setError("请选择 8 MB 以内的图片");
-                          return;
-                        }
-                        setFailed(false);
-                        upload(image);
-                        setLocal(URL.createObjectURL(image));
-                        setClear(false);
-                        setError("");
-                      }}
-                    />
-                  </label>
-                  {failed && remote && !file && (
-                    <button
-                      type="button"
-                      className="w-full text-xs text-primary"
-                      onClick={() => {
-                        setFailed(false);
-                        setRetry((n) => n + 1);
-                      }}
-                    >
-                      重试加载
-                    </button>
-                  )}
-                  {src && editing && (
-                    <button
-                      type="button"
-                      className="w-full text-xs text-muted"
-                      onClick={() => {
-                        upload(undefined);
-                        setLocal("");
-                        setClear(true);
-                        setFailed(false);
-                        patch({ poster: "" });
-                      }}
-                    >
-                      {failed ? "不使用封面" : "移除封面"}
-                    </button>
-                  )}
-                </div>
-                <div className="min-w-0 flex-1 space-y-2 self-center">
-                  <p className="text-xs text-primary font-medium tracking-wide">
-                    {[kinds[v.kind], v.year, v.runtime && v.runtime + " 分钟"].filter(Boolean).join(" · ")}
-                  </p>
-                  {editing ? (
-                    text("title", "作品名称")
-                  ) : (
-                    <h3 className="font-semibold text-[19px] sm:text-[22px] leading-snug break-words">
-                      {v.title}
-                    </h3>
-                  )}
-                  {!editing && (
-                    <>
-                      <div className="space-y-1 text-[13px] leading-5 text-muted break-words">
-                        {v.creator && (
-                          <p>
-                            {book ? "作者" : "导演"}　{v.creator}
-                          </p>
-                        )}
-                        {v.cast && <p className="line-clamp-3">主演　{v.cast}</p>}
-                        {v.publisher && <p>{v.publisher}</p>}
-                        {v.isbn && <p>ISBN　{v.isbn}</p>}
-                      </div>
-                      <button
-                        type="button"
-                        className="flex items-center gap-1.5 py-1 text-xs font-medium text-primary hover:underline"
-                        onClick={() => setEditing(true)}
-                      >
-                        <Pencil size={12} />
-                        编辑资料
-                      </button>
-                    </>
-                  )}
-                  {editing && !src && <p className="text-xs text-muted">点左侧上传封面，最大 8 MB</p>}
-                </div>
-              </div>
-              <div className="grid grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1">
-                {statuses.map((s) => (
+                    {v.cast && <p className="line-clamp-3">主演　{v.cast}</p>}
+                    {v.publisher && <p>{v.publisher}</p>}
+                    {v.isbn && <p>ISBN　{v.isbn}</p>}
+                  </div>
                   <button
                     type="button"
-                    className={cn(
-                      chip,
-                      "px-0! rounded-xl!",
-                      s === v.status
-                        ? "bg-surface text-primary shadow-card ring-1 ring-border/50"
-                        : "text-muted",
-                    )}
-                    key={s}
-                    aria-pressed={s === v.status}
-                    onClick={() => patch(transition(v, s))}
+                    className="flex items-center gap-1.5 py-1 text-xs font-medium text-primary hover:underline"
+                    onClick={() => setEditing(true)}
                   >
-                    {labels(v.kind)[s]}
+                    <Pencil size={12} />
+                    编辑资料
                   </button>
-                ))}
-              </div>
-              {!movie && (
-                <div className="grid grid-cols-2 gap-3">
-                  {number("progress", "当前" + unit)}
-                  {number("total", "总" + unit)}
-                </div>
+                </>
               )}
-              <RatingControl rating={v.rating} onChange={(rating) => patch({ rating })} />
-              {!editing && v.description && (
-                <details className="group">
-                  <summary className="flex cursor-pointer list-none items-center justify-between py-1 text-sm font-medium">
-                    作品简介
-                    <ChevronDown size={16} className="text-muted transition group-open:rotate-180" />
-                  </summary>
-                  <p className="text-sm text-muted leading-6 mt-2 whitespace-pre-line break-words">
-                    {v.description}
-                  </p>
-                </details>
-              )}
-              {old && !editing && (
-                <Link
-                  href={"/m/daily/memos?item=" + old.id}
-                  className="flex items-center gap-2 py-1 text-sm text-primary hover:underline"
-                >
-                  <Feather size={16} />
-                  查看相关 Moments
-                  <ChevronRight size={16} className="ml-auto" />
-                </Link>
-              )}
-              {editing && (
-                <details open={!!old} className="pb-1">
-                  <summary className="flex cursor-pointer list-none items-center justify-between text-sm text-muted pb-3">
-                    更多资料
-                    <ChevronDown size={17} />
-                  </summary>
-                  {details}
-                </details>
-              )}
-            </>
+              {editing && !src && <p className="text-xs text-muted">点左侧上传封面，最大 8 MB</p>}
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1">
+            {statuses.map((s) => (
+              <button
+                type="button"
+                className={cn(
+                  chip,
+                  "px-0! rounded-xl!",
+                  s === v.status
+                    ? "bg-surface text-primary shadow-card ring-1 ring-border/50"
+                    : "text-muted",
+                )}
+                key={s}
+                aria-pressed={s === v.status}
+                onClick={() => patch(transition(v, s))}
+              >
+                {labels(v.kind)[s]}
+              </button>
+            ))}
+          </div>
+          {!movie && (
+            <div className="grid grid-cols-2 gap-3">
+              {number("progress", "当前" + unit)}
+              {number("total", "总" + unit)}
+            </div>
+          )}
+          <RatingControl rating={v.rating} onChange={(rating) => patch({ rating })} />
+          {!editing && v.description && (
+            <details className="group">
+              <summary className="flex cursor-pointer list-none items-center justify-between py-1 text-sm font-medium">
+                作品简介
+                <ChevronDown size={16} className="text-muted transition group-open:rotate-180" />
+              </summary>
+              <p className="text-sm text-muted leading-6 mt-2 whitespace-pre-line break-words">
+                {v.description}
+              </p>
+            </details>
+          )}
+          {old && !editing && (
+            <Link
+              href={"/m/daily/memos?item=" + old.id}
+              className="flex items-center gap-2 py-1 text-sm text-primary hover:underline"
+            >
+              <Feather size={16} />
+              查看相关 Moments
+              <ChevronRight size={16} className="ml-auto" />
+            </Link>
+          )}
+          {editing && (
+            <details open={!!old} className="pb-1">
+              <summary className="flex cursor-pointer list-none items-center justify-between text-sm text-muted pb-3">
+                更多资料
+                <ChevronDown size={17} />
+              </summary>
+              {details}
+            </details>
           )}
         </div>
         <div className="border-t border-border/70 px-5 pt-4 sm:px-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -376,32 +364,33 @@ export function Editor({ draft, close, save, remove }: Props) {
             </p>
           )}
           <div className="flex items-center gap-2">
-            {old && !deleting && (
-              <Button
+            {old && (
+              <DeleteAction
                 aria-label="删除作品"
                 disabled={busy}
-                variant="ghost"
-                className="text-muted hover:text-danger hover:bg-danger/10"
-                onClick={() => confirmDelete(true)}
+                className="grid size-11 place-items-center rounded-xl text-muted transition hover:bg-danger/10 hover:text-danger"
+                heading="删除作品？"
+                subject={`《${old.title}》`}
+                description="封面、进度和评分会一并删除。Moments 中的原文会保留，作品链接将失效。"
+                onDelete={remove}
               >
                 <Trash2 size={17} />
-              </Button>
+              </DeleteAction>
             )}
             <Button
               disabled={busy}
               variant="soft"
               className="min-h-11 px-5"
-              onClick={() => (deleting ? confirmDelete(false) : close())}
+              onClick={close}
             >
               取消
             </Button>
             <Button
               type="submit"
               disabled={busy}
-              variant={deleting ? "danger" : "primary"}
               className="min-h-11 flex-1"
             >
-              {busy ? "处理中…" : deleting ? "确认删除" : old ? "保存" : "加入收藏"}
+              {busy ? "处理中…" : old ? "保存" : "加入收藏"}
             </Button>
           </div>
         </div>
