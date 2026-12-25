@@ -187,13 +187,13 @@ export function Dashboard({
 }) {
   return (
     <div className="grid min-w-0 gap-4">
-      <div className="flex min-w-0 flex-col gap-4 lg:flex-col-reverse">
-        {book.accounts.some((a) => !a.archived) && <QuickEntry key={book.month} book={book} />}
-        <MonthlyMetrics book={book} />
-      </div>
       <div className="grid min-w-0 gap-4 xl:grid-cols-[1.45fr_1fr]">
         <DailyBars key={book.month} report={book} open={open} />
         <Breakdown key={"groups" + book.month} report={book} open={open} />
+      </div>
+      <div className="flex min-w-0 flex-col gap-4 lg:flex-col-reverse">
+        {book.accounts.some((a) => !a.archived) && <QuickEntry key={book.month} book={book} />}
+        <MonthlyMetrics book={book} />
       </div>
       <Highlights book={book} edit={edit} />
       <div className="grid min-w-0 gap-4 xl:grid-cols-[1.45fr_1fr]">
