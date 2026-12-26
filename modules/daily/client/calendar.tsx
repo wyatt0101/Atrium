@@ -24,6 +24,9 @@ import { Button, cn } from "@/core/ui";
 import { DeleteAction } from "@/core/ui/delete-action";
 import type { CalendarTask, DayStat } from "../data";
 import { addMonths, formatMinutes, monthGrid, monthOf } from "../date";
+import { EditTaskButton, TaskEditor } from "./task-editor";
+import type { Mention } from "@/core/data/mentions";
+import { TaskTitle, type AddTask, useTaskTitle } from "./task-title";
 import { callApi } from "./api";
 import { saveCalendarOrigin, takeCalendarReturn } from "./back-to-calendar";
 import { dayTransition } from "./morph";
@@ -216,9 +219,9 @@ export function MonthCalendar({
     });
   }
 
-  async function addTask(date: string | null, title: string) {
-    const t = await save(callApi<CalendarTask>("/tasks", "POST", { title, plannedDate: date }));
-    const task = { id: t.id, title: t.title, status: t.status, scheduledStart: null };
+  async function addTask(date: string | null, title: string, mentions: Mention[]) {
+    const t = await save(callApi<CalendarTask>("/tasks", "POST", { title, mentions, plannedDate: date }));
+    const task = { id: t.id, title: t.title, mentions: t.mentions, status: t.status, scheduledStart: null };
     if (date) editDay(date, (list) => [...list, task]);
     else setPool((p) => [task, ...p]);
   }
@@ -309,6 +312,12 @@ export function MonthCalendar({
 
   return (
     <MotionConfig reducedMotion="user">
+      <TaskEditor onRename={async ({ id, date }, request) => {
+        const { title, mentions } = await save(request);
+        const rename = (list: CalendarTask[]) => list.map((t) => t.id === id ? { ...t, title, mentions } : t);
+        if (date) editDay(date, rename);
+        else setPool(rename);
+      }}>
       <DndContext id={dndId} sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={onDragCancel}>
         <div className="space-y-3 sm:space-y-5">
           {/* 吸顶：月份标题、汇总和星期行，往下滚动时保持在窗口顶部 */}
@@ -398,7 +407,7 @@ export function MonthCalendar({
                   stat={stats?.[d]}
                   draggingId={active?.task.id ?? null}
                   canNavigate={() => !active && !justDragged.current}
-                  onAdd={(title) => addTask(d, title)}
+                  onAdd={(...args) => addTask(d, ...args)}
                   onToggle={(t) => toggleTask(d, t)}
                 />
               ))}
@@ -411,13 +420,14 @@ export function MonthCalendar({
           draggingFromCalendar={!!active && active.from !== null}
           draggingFromPool={!!active && active.from === null}
           draggingId={active?.task.id ?? null}
-          onAdd={(title) => addTask(null, title)}
+          onAdd={(...args) => addTask(null, ...args)}
           onComplete={completeFromPool}
           onDelete={deleteFromPool}
         />
 
         <DragOverlay dropAnimation={null}>{active && <TaskChip task={active.task} />}</DragOverlay>
       </DndContext>
+      </TaskEditor>
     </MotionConfig>
   );
 }
@@ -486,7 +496,7 @@ function DayCell({
   stat?: DayStat;
   draggingId: number | null;
   canNavigate: () => boolean;
-  onAdd: (title: string) => Promise<void>;
+  onAdd: AddTask;
   onToggle: (t: CalendarTask) => void;
 }) {
   const router = useRouter();
@@ -589,7 +599,7 @@ function TaskRow({ largeOnly, task, from, hidden, onToggle }: { largeOnly: boole
       className={cn(
         largeOnly ? "hidden lg:flex" : "flex",
         hidden && "opacity-30",
-        "motion-safe:transition-[background-color,opacity] h-5 cursor-grab items-center gap-1.5 rounded-md px-1 text-[11px] leading-none outline-none active:cursor-grabbing",
+        "group/task motion-safe:transition-[background-color,opacity] h-5 cursor-grab items-center gap-1.5 rounded-md px-1 text-[11px] leading-none outline-none active:cursor-grabbing",
         status === "scheduled" ? "bg-primary/10 hover:bg-primary/15" : "hover:bg-surface-2/80",
       )}
     >
@@ -609,22 +619,23 @@ function TaskRow({ largeOnly, task, from, hidden, onToggle }: { largeOnly: boole
       >
         <Check className={cn("size-2.5 motion-safe:transition-transform motion-safe:duration-150", !done && "scale-0")} strokeWidth={3.5} />
       </button>
-      <span className={cn("truncate motion-safe:transition-colors", done && "text-muted line-through")}>{task.title}</span>
+      <span className={cn("truncate motion-safe:transition-colors", done && "text-muted line-through")}><TaskTitle task={task} /></span>
+      <EditTaskButton task={task} date={from} className="ml-auto size-5 pointer-fine:opacity-0 group-hover/task:opacity-100 focus-visible:opacity-100" />
     </li>
   );
 }
 
 /** 日历格子里的快速添加：从 “+” 附近弹出小输入框；左边几列往右展开，右边几列往左展开 */
-function CellAdd({ align, onAdd, onClose }: { align: "left" | "right"; onAdd: (title: string) => Promise<void>; onClose: () => void }) {
-  const [title, setTitle] = useState("");
+function CellAdd({ align, onAdd, onClose }: { align: "left" | "right"; onAdd: AddTask; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
+  const { title, input, links, picker } = useTaskTitle(busy);
 
   async function submit() {
     const value = title.trim();
     if (!value || busy) return;
     setBusy(true);
     try {
-      await onAdd(value);
+      await onAdd(value, links);
       onClose();
     } catch {
       setBusy(false);
@@ -637,6 +648,7 @@ function CellAdd({ align, onAdd, onClose }: { align: "left" | "right"; onAdd: (t
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, y: -3, pointerEvents: "none", transition: { duration: 0.1 } }}
       transition={POPOVER}
+      onBlur={(e) => { if (!busy && !e.currentTarget.contains(e.relatedTarget)) onClose(); }}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -648,14 +660,14 @@ function CellAdd({ align, onAdd, onClose }: { align: "left" | "right"; onAdd: (t
     >
       <input
         autoFocus
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
+        {...input}
         onKeyDown={(e) => e.key === "Escape" && onClose()}
-        onBlur={() => !busy && onClose()}
+
         placeholder="新任务，回车添加"
         className="h-8 w-full rounded-lg bg-transparent px-2 text-sm outline-none placeholder:text-muted/70"
       />
-      <p className="px-2 pb-0.5 text-[10px] text-muted">回车添加 · Esc 取消</p>
+      <p className="px-2 pb-0.5 text-[10px] text-muted">回车添加 · @ 关联作品</p>
+      {picker.panel}
     </motion.form>
   );
 }
@@ -719,7 +731,7 @@ function FloatingPool({
   draggingFromCalendar: boolean;
   draggingFromPool: boolean;
   draggingId: number | null;
-  onAdd: (title: string) => Promise<void>;
+  onAdd: AddTask;
   onComplete: (t: CalendarTask) => void;
   onDelete: (t: CalendarTask) => Promise<void>;
 }) {
@@ -936,7 +948,8 @@ function PoolItem({ index, task, hidden, onComplete, onDelete }: { index: number
         onClick={onComplete}
         className="flex size-4 shrink-0 items-center justify-center rounded-full border-2 border-border transition hover:border-success hover:bg-success/10"
       />
-      <span className="min-w-0 flex-1 truncate">{task.title}</span>
+      <span className="min-w-0 flex-1 truncate"><TaskTitle task={task} /></span>
+      <EditTaskButton task={task} className="size-8 sm:size-5 pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100" />
       <DeleteAction
         aria-label="删除"
         title="删除"

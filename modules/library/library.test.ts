@@ -8,6 +8,29 @@ import Database from "better-sqlite3";
 import sharp from "sharp";
 import { blank, parseEntry, transition, type Item } from "./model";
 import { details, posterURL, search } from "./sources";
+import { downloadBookCover } from "./books";
+
+test("浏览器下载封面时不传凭据，缺图时按顺序回退并生成可上传的文件", async (t) => {
+  const paths: string[] = [];
+  const controller = new AbortController();
+  t.mock.method(globalThis, "fetch", async (input: string, options: RequestInit) => {
+    const url = new URL(input);
+    assert.equal(url.origin, "https://covers.openlibrary.org");
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.referrerPolicy, "no-referrer");
+    paths.push(url.pathname);
+    if (paths.length === 1) return new Response(null, { status: 404 });
+    if (paths.length === 2) return new Response("<html>unavailable</html>");
+    return new Response("jpeg", { headers: { "Content-Type": "image/jpeg" } });
+  });
+  const file = await downloadBookCover("42", "28", controller.signal);
+  assert.deepEqual(paths, ["/b/id/42-L.jpg", "/b/id/28-L.jpg", "/b/id/42-M.jpg"]);
+  assert.equal(file.type, "image/jpeg");
+  assert.equal(await file.text(), "jpeg");
+  controller.abort();
+  await assert.rejects(downloadBookCover("42", undefined, controller.signal), { name: "AbortError" });
+  assert.equal(paths.length, 3);
+});
 
 test("状态、半星评分和进度校验", () => {
   const row = { ...blank("book"), title: "书", total: 300 };
@@ -213,6 +236,36 @@ test("旧库升级、按账号读写、并发更新、完整 ZIP、替换和移�
     updateMemo(1, memo.id, { content, mentions: [mentions[0]] });
     deleteMemo(1, memo.id);
     assert.equal(sql.prepare("SELECT count(*) FROM library_mentions").pluck().get(), 0);
+    sql.exec("DELETE FROM users WHERE id=2");
+  });
+  await t.test("Daily 任务关联按账号隔离，移动、完成、改名和删除保持数据一致", async () => {
+    const { createTask, updateTask, deleteTask, listInbox, listDayTasks } = await import("../daily/data");
+    sql.exec(`CREATE TABLE daily_tasks(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, title TEXT,
+      status TEXT DEFAULT 'todo', planned_date TEXT, scheduled_start INTEGER, duration_min INTEGER DEFAULT 30,
+      done_at INTEGER, sort_order INTEGER DEFAULT 0, created_at INTEGER);
+      INSERT INTO users VALUES(2,'other');`);
+    const book: Item = await (await call("POST", "items", { ...blank("book"), title: "沙丘" })).json();
+    const link = { itemId: book.id, start: 3, title: book.title };
+    const title = "阅读 @沙丘";
+    assert.throws(() => createTask(2, title, null, [link]), /关联作品/);
+    assert.equal(listInbox(2).length, 0);
+    const task = createTask(1, title, null, [link]);
+    assert.throws(() => updateTask(1, task.id, { title: "读错了", mentions: [link] }), /关联作品/);
+    assert.deepEqual(listInbox(1)[0].mentions, [link]);
+    const day = "2026-12-26";
+    updateTask(1, task.id, { plannedDate: day, status: "done" });
+    assert.equal(list(1).find((i) => i.id === book.id)?.status, book.status);
+    const path = "items/" + book.id;
+    const renamed = await (await call("PATCH", path, { title: "沙丘一", updatedAt: book.updatedAt })).json();
+    assert.equal(listDayTasks(1, day)[0].title, "阅读 @沙丘一");
+    const other = createTask(1, "阅读 @沙丘一", null, [link]);
+    deleteTask(1, other.id);
+    assert.equal(sql.prepare("SELECT count(*) FROM library_task_mentions").pluck().get(), 1);
+    assert.equal((await call("DELETE", path + "?updatedAt=" + renamed.updatedAt)).status, 200);
+    const fallback = listDayTasks(1, day)[0];
+    assert.equal(fallback.title, title);
+    assert.deepEqual(fallback.mentions, []);
+    assert.equal(fallback.status, "done");
     sql.exec("DELETE FROM users WHERE id=2");
   });
   const exported = await (await call("GET", "export")).json();

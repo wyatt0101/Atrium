@@ -1,4 +1,4 @@
-import { hasMentions, mentionsSchema } from "../../core/data/mentions";
+import { hasMentions, mentionsSchema, taskMentionsSchema } from "../../core/data/mentions";
 import type Database from "better-sqlite3";
 import { chmodSync } from "node:fs";
 import SQLite from "better-sqlite3";
@@ -8,7 +8,7 @@ export function hasLibrary(db: Database.Database) {
 }
 const upgrades = new WeakMap<Database.Database, Promise<string>>();
 export async function migrateLibrary(db: Database.Database) {
-  if (hasLibrary(db) && hasMentions(db)) return;
+  if (hasLibrary(db) && hasMentions(db) && hasMentions(db, "task")) return;
   let current = upgrades.get(db);
   if (!current) {
     current = upgrade(db).finally(() => upgrades.delete(db));
@@ -39,6 +39,7 @@ progress INTEGER NOT NULL,total INTEGER,rating INTEGER,started TEXT NOT NULL,fin
 created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS library_source ON library_items(user_id,kind,external_id);
 ${mentionsSchema}
+${taskMentionsSchema}
 `),
   )();
   return backup;

@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, LoaderCircle, PenLine, Search } from "lucide-react";
 import { Button } from "@/core/ui";
 import { blank, kinds, type Item, type Kind, type Result } from "./model";
 import type { Match } from "./sources";
+import { bookDetails, searchBooks } from "./books";
 import { field, Poster, preview, request, Sheet, TypeBar, types } from "./ui";
 
 export function Picker({
@@ -25,10 +26,11 @@ export function Picker({
   const [results, setResults] = useState<Match[]>();
   const [loading, setLoading] = useState("");
   const [error, setError] = useState("");
-  const sequence = useRef(0);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
   const online = kind === "book" || filmSearchEnabled;
   function reset() {
-    sequence.current++;
+    pending.current?.abort();
     setError("");
     setLoading("");
     setResults(undefined);
@@ -36,34 +38,41 @@ export function Picker({
   async function lookup() {
     if (!q.trim() || !online) return;
     reset();
-    const n = sequence.current;
+    const controller = new AbortController();
+    pending.current = controller;
+    const { signal } = controller;
     setLoading("search");
     try {
-      const data = await request<Match[]>("/search?" + new URLSearchParams({ kind, q: q.trim() }));
-      if (n === sequence.current) setResults(data);
+      const data = kind === "book"
+        ? await searchBooks(q.trim(), signal)
+        : await request<Match[]>("/search?" + new URLSearchParams({ kind, q: q.trim() }), { signal });
+      if (!signal.aborted) setResults(data);
     } catch (e) {
-      if (n === sequence.current) setError((e as Error).message);
+      if (!signal.aborted) setError((e as Error).message);
     } finally {
-      if (n === sequence.current) setLoading("");
+      if (!signal.aborted) setLoading("");
     }
   }
   async function choose(match: Match) {
-    const n = ++sequence.current;
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    const { signal } = controller;
     const id = match.externalId!;
     const existing = items.find((i) => i.kind === kind && i.externalId === id);
     if (existing) return edit(existing);
     setLoading(id);
     try {
-      const details = await request<Partial<Result>>(
-        "/details?" + new URLSearchParams({ kind, id, edition: match.edition || "" }),
-      );
-      if (n === sequence.current) {
+      const details = kind === "book"
+        ? await bookDetails(id, match.edition || "", signal)
+        : await request<Partial<Result>>("/details?" + new URLSearchParams({ kind, id }), { signal });
+      if (!signal.aborted) {
         const row = { ...match, ...details };
         if (kind === "book" && match.poster && row.poster !== match.poster) row.alternatePoster = match.poster;
         select(row);
       }
     } catch {
-      if (n === sequence.current) select(match, "部分资料未能获取，可手动补充。");
+      if (!signal.aborted) select(match, "部分资料未能获取，可手动补充。");
     }
   }
   return (

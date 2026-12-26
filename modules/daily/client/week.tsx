@@ -11,14 +11,23 @@ import {
   List,
   Columns3,
   Clock3,
+  Feather,
+  ChevronDown,
+  ImageIcon,
 } from "lucide-react";
 import { cn } from "@/core/ui";
 import { addDays, formatMinutes, shortDate, weekdays, monthOf } from "../date";
 import { arrange, type WeekTask } from "../week-layout";
+import { EditTaskButton, TaskEditor } from "./task-editor";
 import { callApi } from "./api";
+import { LinkedText, TaskTitle } from "./task-title";
+import type { MemoEntry } from "../data";
+import { MemoMarkers } from "./memo-marker";
+import { MemoGallery } from "./memo-gallery";
+import { MEMO_GRADIENT } from "./memo-editor";
 import { QuickAdd } from "./quick-add";
 
-type Day = { day: string; tasks: WeekTask[] };
+type Day = { day: string; tasks: WeekTask[]; memos: MemoEntry[] };
 const week = (date: string) => "/m/daily/week/" + date;
 const daily = (date: string) => "/m/daily/day/" + date + "/week";
 const control =
@@ -37,6 +46,9 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
   const times = all.flatMap((t) =>
     t.scheduledStart === null ? [] : [t.scheduledStart, t.scheduledStart + t.durationMin],
   );
+  const moments = days.flatMap((d) => d.memos);
+  // 给首尾标记留出空间，避免整点记录被吸顶日期栏遮挡。
+  for (const m of moments) times.push(Math.max(0, m.minute - 10), m.minute + 10);
   const start = Math.floor(Math.min(480, ...times) / 60);
   const end = Math.min(24, Math.ceil(Math.max(1200, ...times) / 60));
   const range =
@@ -50,6 +62,7 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
     function key(e: KeyboardEvent) {
       if (
         e.defaultPrevented ||
+        document.querySelector(".pswp") ||
         e.altKey ||
         e.ctrlKey ||
         e.metaKey ||
@@ -78,6 +91,7 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
   const row = "grid grid-cols-[54px_repeat(7,minmax(0,1fr))]";
   const hasUntimed = all.some((t) => t.scheduledStart === null);
   return (
+    <TaskEditor>
     <div className="mx-auto max-w-[1520px] space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-semibold tracking-tight sm:text-2xl">{range}</h1>
@@ -111,13 +125,19 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
           <span className="text-muted">
             已完成 <b className="text-foreground">{complete}</b> / {all.length} 项
           </span>
-          <div className="h-1.5 w-20 overflow-hidden rounded-full bg-primary/10 sm:w-32">
+          <div className="hidden h-1.5 w-20 min-[390px]:block overflow-hidden rounded-full bg-primary/10 sm:w-32">
             <div
               className="h-full rounded-full bg-primary transition-all"
               style={{ width: (100 * complete) / (all.length || 1) + "%" }}
             />
           </div>
         </div>
+        {moments.length > 0 && (
+          <span className="mr-auto inline-flex items-center gap-1.5 text-xs font-medium text-primary">
+            <span className={cn("size-2.5 rounded-full", MEMO_GRADIENT)} />
+            {moments.length} 条 Moments
+          </span>
+        )}
         <button
           type="button"
           className="hidden items-center gap-2 rounded-xl px-3 py-2 text-muted transition hover:bg-surface-2 lg:flex"
@@ -126,7 +146,7 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
           {agenda ? <Columns3 size={16} /> : <List size={16} />}
           {agenda ? "时刻表" : "列表"}
         </button>
-        <span className="text-xs text-muted lg:hidden">周视图</span>
+        <span className="hidden text-xs text-muted sm:block lg:hidden">周视图</span>
       </div>
       <div
         className={cn("rounded-[22px] border border-border/80 bg-surface shadow-card", !agenda && "lg:hidden")}
@@ -135,7 +155,7 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
           aria-label="本周日期"
           className="sticky top-0 z-10 grid grid-cols-7 gap-1 rounded-t-[22px] border-b border-border bg-surface/95 p-2 backdrop-blur-md"
         >
-          {days.map(({ day, tasks }, i) => (
+          {days.map(({ day, tasks, memos }, i) => (
             <a
               key={day}
               href={"#agenda-" + day}
@@ -149,13 +169,13 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
               <span
                 className={cn(
                   "size-1 rounded-full",
-                  tasks.length > 0 && (day === today ? "bg-white" : "bg-primary"),
+                  (tasks.length > 0 || memos.length > 0) && (day === today ? "bg-white" : "bg-primary"),
                 )}
               />
             </a>
           ))}
         </nav>
-        {days.map(({ day, tasks }, i) => (
+        {days.map(({ day, tasks, memos }, i) => (
           <section
             key={day}
             id={"agenda-" + day}
@@ -173,7 +193,7 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
                 {shortDate(day)} 周{weekdays[i]}
                 <ArrowUpRight size={15} />
               </Link>
-              <span className="text-xs text-muted">{tasks.length} 项</span>
+              <span className="text-xs text-muted">{tasks.length} 项{memos.length > 0 && ` · ${memos.length} 条 Moments`}</span>
             </div>
             {tasks.map((t) => (
               <div className="flex items-center gap-2" key={t.id}>
@@ -193,30 +213,41 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
                     {t.status === "done" && <Check size={14} />}
                   </span>
                 </button>
-                <Link
+                <div
                   className={cn(
-                    "flex min-w-0 flex-1 items-center gap-2 py-2 text-sm",
+                    "relative flex min-w-0 flex-1 items-center gap-2 py-2 text-sm",
                     t.status === "done" && "text-muted line-through",
                   )}
-                  href={daily(day)}
                 >
-                  <span className="flex-1 wrap-anywhere">{t.title}</span>
+                  <Link href={daily(day)} aria-label={t.title + "，查看当天"} className="absolute inset-0" />
+                  <span className="flex-1 wrap-anywhere"><TaskTitle task={t} /></span>
                   <span className="shrink-0 text-xs text-muted tabular-nums">
                     {t.scheduledStart === null
                       ? "待安排"
                       : formatMinutes(t.scheduledStart) + " – " + endTime(t.scheduledStart + t.durationMin)}
                   </span>
-                </Link>
+                </div>
+                <EditTaskButton task={t} className="size-9" />
               </div>
             ))}
             <QuickAdd
               className="mt-1 [&_button.group]:bg-transparent [&_button.group]:py-1 [&_button.group]:pl-0 [&_button.group]:text-primary [&_button.group]:shadow-none [&_button.group>span]:bg-primary/10"
               label="添加任务"
-              onAdd={async (title) => {
-                await callApi("/tasks", "POST", { title, plannedDate: day });
+              onAdd={async (title, mentions) => {
+                await callApi("/tasks", "POST", { title, mentions, plannedDate: day });
                 router.refresh();
               }}
             />
+            {memos.length > 0 && (
+              <div className="mt-3 rounded-2xl bg-primary/[.045] px-3 py-2">
+                <h3 className="flex items-center gap-1.5 py-1 text-xs font-medium text-primary">
+                  <Feather size={14} /> Moments
+                </h3>
+                <ul className="divide-y divide-primary/10">
+                  {memos.map((memo) => <WeekMoment key={memo.id} memo={memo} />)}
+                </ul>
+              </div>
+            )}
           </section>
         ))}
       </div>
@@ -231,7 +262,7 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
             <div className="grid place-items-center text-muted">
               <Clock3 size={16} />
             </div>
-            {days.map(({ day, tasks }, i) => (
+            {days.map(({ day, tasks, memos }, i) => (
               <Link
                 key={day}
                 href={daily(day)}
@@ -239,6 +270,7 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
               >
                 <span className={cn("text-xs", i >= 5 ? "text-primary" : "text-muted")}>
                   周{weekdays[i]} · {tasks.length} 项
+                  {memos.length > 0 && <span className="ml-1 inline-flex items-center gap-0.5 text-primary"><Feather size={11} />{memos.length}</span>}
                 </span>
                 <span
                   className={cn(
@@ -259,19 +291,19 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
                   {tasks
                     .filter((t) => t.scheduledStart === null)
                     .map((t) => (
-                      <Link
+                      <div
                         key={t.id}
-                        href={daily(day)}
                         title={t.title}
                         className={cn(
-                          "block truncate rounded-lg px-2 py-1.5 text-xs hover:brightness-95",
+                          "relative block truncate rounded-lg px-2 py-1.5 text-xs hover:brightness-95",
                           t.status === "done"
                             ? "bg-success/10 text-success line-through"
                             : "bg-amber-400/15 text-amber-700 dark:text-amber-300",
                         )}
                       >
-                        {t.title}
-                      </Link>
+                        <Link href={daily(day)} aria-label={t.title + "，查看当天"} className="absolute inset-0" />
+                        <TaskTitle task={t} />
+                      </div>
                     ))}
                 </div>
               ))}
@@ -289,7 +321,7 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
                 </div>
               ))}
             </div>
-            {days.map(({ day, tasks }) => (
+            {days.map(({ day, tasks, memos }) => (
               <div
                 key={day}
                 className={cn("relative border-l border-border/80", day === today && "bg-primary/[.035]")}
@@ -304,46 +336,77 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
                     backgroundSize: "100% " + hourHeight + "px",
                   }}
                 />
-                {arrange(tasks).map(({ task, start: at, end: until, lane, columns }) => {
-                  const time = formatMinutes(at) + " – " + endTime(until);
-                  return (
-                    <Link
-                      key={task.id}
-                      href={daily(day)}
-                      title={time + " · " + task.title}
-                      style={{
-                        top: (at / 60 - start) * hourHeight,
-                        height: ((until - at) * hourHeight) / 60,
-                        left: (100 * lane) / columns + "%",
-                        width: 100 / columns + "%",
-                      }}
-                      className="absolute px-0.5 pb-px transition hover:brightness-95"
-                    >
+                {memos.length > 0 && (
+                  <MemoMarkers memos={memos} pxPerMin={hourHeight / 60} weekStart={start * 60} />
+                )}
+                <div className={cn("pointer-events-none absolute inset-0", memos.length > 0 && "left-5")}>
+                  {arrange(tasks).map(({ task, start: at, end: until, lane, columns }) => {
+                    const time = formatMinutes(at) + " – " + endTime(until);
+                    return (
                       <div
-                        className={cn(
-                          "h-full overflow-hidden rounded-md border-l-[3px] px-1.5 text-xs font-medium",
-                          until - at >= 30 && "pt-1",
-                          task.status === "done"
-                            ? "border-emerald-500 bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
-                            : "border-primary bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200",
-                        )}
+                        key={task.id}
+                        title={time + " · " + task.title}
+                        style={{
+                          top: (at / 60 - start) * hourHeight,
+                          height: ((until - at) * hourHeight) / 60,
+                          left: (100 * lane) / columns + "%",
+                          width: 100 / columns + "%",
+                        }}
+                        className="pointer-events-auto absolute px-0.5 pb-px transition hover:brightness-95"
                       >
-                        <div className="truncate">
-                          {task.status === "done" ? "✓ " : ""}
-                          {task.title}
+                        <Link href={daily(day)} aria-label={task.title + "，查看当天"} className="absolute inset-0" />
+                        <div
+                          className={cn(
+                            "h-full overflow-hidden rounded-md border-l-[3px] px-1.5 text-xs font-medium",
+                            until - at >= 30 && "pt-1",
+                            task.status === "done"
+                              ? "border-emerald-500 bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                              : "border-primary bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200",
+                          )}
+                        >
+                          <div className="flex items-center truncate">
+                            {task.status === "done" ? "✓ " : ""}
+                            <TaskTitle task={task} />
+                          </div>
+                          {until - at >= 40 && (
+                            <div className="mt-1 truncate text-[11px] font-normal opacity-75">{time}</div>
+                          )}
                         </div>
-                        {until - at >= 40 && (
-                          <div className="mt-1 truncate text-[11px] font-normal opacity-75">{time}</div>
-                        )}
                       </div>
-                    </Link>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             ))}
           </div>
         </div>
       )}
     </div>
+    </TaskEditor>
+  );
+}
+
+function WeekMoment({ memo }: { memo: MemoEntry }) {
+  const [expanded, setExpanded] = useState(false);
+  const expandable = memo.images.length > 0 || memo.content.length > 90 || memo.content.includes("\n");
+  return (
+    <li className="flex items-start gap-3 py-2 text-sm">
+      <time className="mt-0.5 text-xs tabular-nums text-muted">{formatMinutes(memo.minute)}</time>
+      <div className="min-w-0 flex-1">
+        {memo.content && (
+          <p className={cn("wrap-anywhere whitespace-pre-wrap", expandable && !expanded && "line-clamp-3")}>
+            <LinkedText text={memo.content} mentions={memo.mentions} />
+          </p>
+        )}
+        {expandable && (
+          <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+            className="inline-flex items-center gap-1 py-1 text-xs text-primary">
+            {expanded ? "收起" : memo.images.length ? <><ImageIcon size={13} />查看 {memo.images.length} 张图片</> : "展开全文"}
+            <ChevronDown size={13} className={cn("transition-transform", expanded && "rotate-180")} />
+          </button>
+        )}
+        {expanded && <MemoGallery images={memo.images} compact />}
+      </div>
+    </li>
   );
 }

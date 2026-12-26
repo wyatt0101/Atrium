@@ -24,6 +24,7 @@ export function DeleteAction({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const ref = useRef<HTMLDialogElement>(null);
+  const inFlight = useRef(false);
   const id = useId();
 
   useLayoutEffect(() => {
@@ -38,7 +39,8 @@ export function DeleteAction({
   }, [open]);
 
   async function confirmDelete() {
-    if (busy) return;
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError("");
     try {
@@ -47,6 +49,7 @@ export function DeleteAction({
     } catch (e) {
       setError(e instanceof Error ? e.message : "删除失败，请稍后重试。");
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -70,13 +73,20 @@ export function DeleteAction({
           role="alertdialog"
           aria-labelledby={id + "-title"}
           aria-describedby={id + "-detail"}
-          onKeyDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Escape") {
+              e.preventDefault();
+              if (!inFlight.current) setOpen(false);
+            }
+          }}
           onPaste={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
           onCancel={(e) => {
+            e.stopPropagation();
             e.preventDefault();
-            if (!busy) setOpen(false);
+            if (!inFlight.current) setOpen(false);
           }}
           onClick={(e) => {
             e.stopPropagation();

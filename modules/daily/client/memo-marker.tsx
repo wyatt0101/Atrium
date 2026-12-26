@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { cn } from "@/core/ui";
 import { formatMinutes } from "../date";
 import type { MemoEntry } from "../data";
+import { LinkedText } from "./task-title";
 import { MemoGallery } from "./memo-gallery";
 import { MEMO_GRADIENT } from "./memo-editor";
 
@@ -18,19 +19,27 @@ const AXIS_X = 48;
 
 type Cluster = { key: number; minute: number; memos: MemoEntry[] };
 
-function clusterMemos(memos: MemoEntry[]): Cluster[] {
+function clusterMemos(memos: MemoEntry[], week: boolean): Cluster[] {
   const sorted = [...memos].sort((a, b) => a.minute - b.minute || a.id - b.id);
   const out: Cluster[] = [];
   for (const m of sorted) {
     const last = out.at(-1);
-    if (last && m.minute - last.memos.at(-1)!.minute < MERGE_MIN) last.memos.push(m);
+    if (last && (week ? m.minute - last.minute < 22 : m.minute - last.memos.at(-1)!.minute < MERGE_MIN)) last.memos.push(m);
     else out.push({ key: m.id, minute: m.minute, memos: [m] });
   }
+  if (week) for (const group of out) group.memos.reverse();
   return out;
 }
 
-export function MemoMarkers({ memos, pxPerMin }: { memos: MemoEntry[]; pxPerMin: number }) {
-  const clusters = clusterMemos(memos);
+export function MemoMarkers({ memos, pxPerMin, weekStart }: {
+  memos: MemoEntry[];
+  pxPerMin: number;
+  /** 周视图从可见的第一个整点开始，每列沿左侧显示标记。 */
+  weekStart?: number;
+}) {
+  const week = weekStart !== undefined;
+  const axis = week ? 10 : AXIS_X;
+  const clusters = clusterMemos(memos, week);
   const [hover, setHover] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
   const anchors = useRef(new Map<number, HTMLButtonElement>());
@@ -45,17 +54,17 @@ export function MemoMarkers({ memos, pxPerMin }: { memos: MemoEntry[]; pxPerMin:
 
   return (
     <>
-      <div className="pointer-events-none absolute inset-0 z-[15]">
+      <div className={cn("pointer-events-none absolute inset-0", week ? "z-[5]" : "z-[15]")}>
         <AnimatePresence initial={false}>
           {clusters.map((c) => {
             const active = c.key === openKey;
             const many = c.memos.length > 1;
             return (
-              <div key={c.key} className="absolute inset-x-0" style={{ top: c.minute * pxPerMin }}>
+              <div key={c.key} className="absolute inset-x-0" style={{ top: (c.minute - (weekStart ?? 0)) * pxPerMin }}>
                 {/* 指向任务区的细线：平时是一小段，激活时横贯整个时刻表 */}
                 <motion.div
                   className="absolute h-px origin-left bg-gradient-to-r from-primary/60 to-transparent"
-                  style={{ left: AXIS_X, right: 8 }}
+                  style={{ left: axis, right: 8 }}
                   initial={false}
                   animate={{ scaleX: active ? 1 : 0.12, opacity: active ? 1 : 0.7 }}
                   transition={{ type: "spring", stiffness: 300, damping: 30 }}
@@ -66,14 +75,14 @@ export function MemoMarkers({ memos, pxPerMin }: { memos: MemoEntry[]; pxPerMin:
                     else anchors.current.delete(c.key);
                   }}
                   type="button"
-                  aria-label={`${formatMinutes(c.minute)} 的 Moment`}
+                  aria-label={week ? `${c.memos[0].date} ${formatMinutes(c.minute)} · ${c.memos.length} 条 Moments` : `${formatMinutes(c.minute)} 的 Moment`}
                   initial={{ scale: 0 }}
                   animate={{ scale: active ? 1.35 : 1 }}
                   exit={{ scale: 0 }}
                   whileHover={{ scale: 1.35 }}
                   transition={{ type: "spring", stiffness: 500, damping: 22 }}
-                  onMouseEnter={() => setHover(c.key)}
-                  onMouseLeave={() => setHover((h) => (h === c.key ? null : h))}
+                  onPointerEnter={(e) => { if (e.pointerType === "mouse") setHover(c.key); }}
+                  onPointerLeave={() => setHover((h) => (h === c.key ? null : h))}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => setPinned((p) => (p === c.key ? null : c.key))}
                   className={cn(
@@ -81,7 +90,7 @@ export function MemoMarkers({ memos, pxPerMin }: { memos: MemoEntry[]; pxPerMin:
                     MEMO_GRADIENT,
                     many ? "h-4 min-w-4 px-1 text-[9px] leading-none font-semibold" : "size-2.5",
                   )}
-                  style={{ left: AXIS_X }}
+                  style={{ left: axis }}
                 >
                   {many && c.memos.length}
                 </motion.button>
@@ -159,7 +168,7 @@ function MemoPopover({
   useEffect(() => {
     if (!pinned) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key !== "Escape" || document.querySelector(".pswp")) return;
+      if (e.key !== "Escape" || document.querySelector(".pswp, [data-work-preview]")) return;
       e.preventDefault(); // 不触发“Esc 返回日历”
       onClose();
     }
@@ -167,6 +176,7 @@ function MemoPopover({
       const t = e.target as Node;
       if (
         document.querySelector(".pswp") ||
+        (t instanceof Element && t.closest("[data-work-preview]")) ||
         ref.current?.contains(t) ||
         anchors.current.get(cluster.key)?.contains(t)
       )
@@ -214,7 +224,7 @@ function MemoPopover({
                 !pinned && "line-clamp-3",
               )}
             >
-              {m.content}
+              {pinned ? <LinkedText text={m.content} mentions={m.mentions} /> : m.content}
             </p>
             {pinned ? (
               <MemoGallery images={m.images} compact />

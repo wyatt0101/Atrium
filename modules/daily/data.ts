@@ -1,4 +1,4 @@
-import { hasMentions, saveMentions, withMentions, type Mention } from "@/core/data/mentions";
+import { hasMentions, saveMentions, withMentions, withTaskMentions, type Mention } from "@/core/data/mentions";
 // 数据访问层：页面（服务端组件）和接口（api.ts）共用这些函数。
 // 规则：每个函数第一个参数都是 userId，所有查询都带上 user_id 条件。
 import { and, asc, desc, eq, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
@@ -12,12 +12,12 @@ import { dailyMemos, dailyReviews, dailyTasks, type Memo, type Task } from "./sc
 
 /** 任务池：还没排进任何一天的未完成任务 */
 export function listInbox(userId: number) {
-  return db
+  return withTaskMentions(db.$client, userId, db
     .select()
     .from(dailyTasks)
     .where(and(eq(dailyTasks.userId, userId), isNull(dailyTasks.plannedDate), eq(dailyTasks.status, "todo")))
     .orderBy(desc(dailyTasks.id))
-    .all();
+    .all());
 }
 
 /**
@@ -33,12 +33,12 @@ export function listDayTasks(userId: number, date: string) {
           and(eq(dailyTasks.status, "todo"), lt(dailyTasks.plannedDate, date)),
         )
       : eq(dailyTasks.plannedDate, date);
-  return db
+  return withTaskMentions(db.$client, userId, db
     .select()
     .from(dailyTasks)
     .where(and(eq(dailyTasks.userId, userId), planned))
     .orderBy(asc(dailyTasks.status), asc(dailyTasks.plannedDate), asc(dailyTasks.sortOrder), asc(dailyTasks.id))
-    .all();
+    .all());
 }
 
 export function getTask(userId: number, id: number) {
@@ -49,11 +49,16 @@ export function getTask(userId: number, id: number) {
     .get();
 }
 
-export function createTask(userId: number, title: string, plannedDate: string | null) {
-  return db.insert(dailyTasks).values({ userId, title, plannedDate }).returning().get();
+export function createTask(userId: number, title: string, plannedDate: string | null, mentions?: unknown) {
+  return db.transaction((tx) => {
+    const task = tx.insert(dailyTasks).values({ userId, title, plannedDate }).returning().get();
+    saveMentions(db.$client, userId, task.id, title, mentions ?? [], "task");
+    return withTaskMentions(db.$client, userId, [task])[0];
+  });
 }
 
 export type TaskPatch = {
+  mentions?: unknown;
   title?: string;
   plannedDate?: string | null;
   status?: "todo" | "done";
@@ -86,20 +91,26 @@ export function updateTask(userId: number, id: number, patch: TaskPatch): Task |
     }
   }
   if (Object.keys(values).length === 0) return task;
-  return db
-    .update(dailyTasks)
-    .set(values)
-    .where(and(eq(dailyTasks.userId, userId), eq(dailyTasks.id, id)))
-    .returning()
-    .get();
+  return db.transaction((tx) => {
+    const row = tx.update(dailyTasks)
+      .set(values)
+      .where(and(eq(dailyTasks.userId, userId), eq(dailyTasks.id, id)))
+      .returning().get();
+    if (!row) return;
+    if (patch.title !== undefined)
+      saveMentions(db.$client, userId, id, row.title, patch.mentions ?? [], "task");
+    return withTaskMentions(db.$client, userId, [row])[0];
+  });
 }
 
 export function deleteTask(userId: number, id: number) {
-  const res = db
-    .delete(dailyTasks)
-    .where(and(eq(dailyTasks.userId, userId), eq(dailyTasks.id, id)))
-    .run();
-  return res.changes > 0;
+  return db.transaction((tx) => {
+    const res = tx.delete(dailyTasks)
+      .where(and(eq(dailyTasks.userId, userId), eq(dailyTasks.id, id)))
+      .run();
+    if (res.changes) saveMentions(db.$client, userId, id, "", [], "task");
+    return res.changes > 0;
+  });
 }
 
 // ───────────────────────── 随手记 ─────────────────────────
@@ -182,17 +193,17 @@ export function listMemos(
 
 /** 某一天的随手记，按时间先后 */
 export function listMemosOfDay(userId: number, date: string): MemoEntry[] {
+  return listMemosInRange(userId, date, date).reverse();
+}
+
+/** 一次读取整个日期范围，按时间倒序批量装配图片和作品链接。 */
+export function listMemosInRange(userId: number, first: string, last: string): MemoEntry[] {
   backfillMemoMinutes(userId);
-  return entries(
-    userId,
-    db
-      .select()
-      .from(dailyMemos)
-      .where(and(eq(dailyMemos.userId, userId), eq(dailyMemos.date, date)))
-      .orderBy(asc(dailyMemos.minute), asc(dailyMemos.id))
-      .all()
-      .map(toEntry),
-  );
+  const rows = db.select().from(dailyMemos)
+    .where(and(eq(dailyMemos.userId, userId), gte(dailyMemos.date, first), lte(dailyMemos.date, last)))
+    .orderBy(desc(dailyMemos.date), desc(dailyMemos.minute), desc(dailyMemos.id))
+    .all();
+  return entries(userId, rows.map(toEntry));
 }
 
 /** 总条数、记录过的天数（总览页顶部显示） */
@@ -305,6 +316,7 @@ export function getDayActivity(userId: number, date: string) {
 // ───────────────────────── 日历（月视图） ─────────────────────────
 
 export type CalendarTask = {
+  mentions?: Mention[];
   id: number;
   title: string;
   status: "todo" | "done";
@@ -337,7 +349,7 @@ export function calendarRange(userId: number, first: string, last: string) {
     )
     .orderBy(asc(sql`coalesce(${dailyTasks.scheduledStart}, 100000)`), asc(dailyTasks.id))
     .all();
-  for (const { plannedDate, ...t } of tasks) stat(plannedDate!).tasks.push(t);
+  for (const { plannedDate, ...t } of withTaskMentions(db.$client, userId, tasks)) stat(plannedDate!).tasks.push(t);
 
   return stats;
 }

@@ -1,11 +1,12 @@
 "use client";
-// 点 “+” 打开输入框：回车添加并继续输入下一条，Esc 关闭。
+// 点 “+” 打开输入框：回车添加，Esc 关闭。
 // 两种打开方式：
 //   inline（默认）：按钮原地变形成输入框（日历任务池浮框里用，空间固定）
 //   popover：按钮不动，输入卡在按钮下方弹出，不挤压旁边的内容（当天页面用）
 import { CornerDownLeft, Plus, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent } from "react";
+import { type AddTask, useTaskTitle } from "./task-title";
 import { cn } from "@/core/ui";
 
 export function QuickAdd({
@@ -14,23 +15,24 @@ export function QuickAdd({
   onAdd,
   hotkey,
   popover = false,
+  closeOnAdd = false,
   className,
 }: {
   label?: string;
   placeholder?: string;
-  onAdd: (title: string) => Promise<unknown>;
+  onAdd: AddTask;
   /** 页面上按这个键直接打开，例如 "n" */
   hotkey?: string;
   /** 输入卡在按钮下方弹出，而不是原地变形 */
   popover?: boolean;
+  closeOnAdd?: boolean;
   className?: string;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState(0); // 添加成功时闪一下
-  const inputRef = useRef<HTMLInputElement>(null);
+  const { title, inputRef, input, picker, links, reset } = useTaskTitle(busy);
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -47,6 +49,8 @@ export function QuickAdd({
     return () => window.removeEventListener("keydown", onKey);
   }, [hotkey]);
 
+  const dismiss = useEffectEvent(() => close());
+
   // 打开时：确保光标在输入框里；Esc 一律关闭（不管焦点在哪），并阻止当天页面的“Esc 返回日历”
   useEffect(() => {
     if (!open) return;
@@ -54,21 +58,21 @@ export function QuickAdd({
     function onKey(e: KeyboardEvent) {
       if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
       e.preventDefault();
-      close();
+      dismiss();
     }
     window.addEventListener("keydown", onKey, true);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [open]);
+  }, [open, inputRef]);
 
   // 弹出模式：点外面关闭
   useEffect(() => {
     if (!open || !popover) return;
     function onDown(e: PointerEvent) {
       if (rootRef.current?.contains(e.target as Node)) return;
-      close();
+      dismiss();
     }
     window.addEventListener("pointerdown", onDown);
     return () => window.removeEventListener("pointerdown", onDown);
@@ -79,20 +83,25 @@ export function QuickAdd({
     if (!value || busy) return;
     setBusy(true);
     try {
-      await onAdd(value);
-      setTitle("");
+      await onAdd(value, links);
+      if (closeOnAdd) {
+        inputRef.current?.blur();
+        close();
+        return;
+      }
+      reset();
       setFlash((n) => n + 1);
+      inputRef.current?.focus();
     } catch {
-      // 错误已在 callApi 里提示
+      inputRef.current?.focus();
     } finally {
       setBusy(false);
-      inputRef.current?.focus();
     }
   }
 
   function close() {
     setOpen(false);
-    setTitle("");
+    reset();
   }
 
   const fields = (
@@ -101,14 +110,14 @@ export function QuickAdd({
         <Plus className="size-4" />
       </motion.span>
       <input
-        ref={inputRef}
+        {...input}
         autoFocus
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
+        enterKeyHint={closeOnAdd ? "done" : undefined}
         onBlur={popover ? undefined : () => !title.trim() && !busy && close()}
         placeholder={placeholder}
         className="h-8 min-w-0 flex-1 bg-transparent text-base sm:text-sm outline-none placeholder:text-muted/70"
       />
+      {picker.button}
       <button
         type="submit"
         disabled={!title.trim() || busy}
@@ -126,6 +135,7 @@ export function QuickAdd({
       >
         <X className="size-4" />
       </button>
+      {picker.panel && <div className="basis-full">{picker.panel}</div>}
     </>
   );
 
@@ -164,7 +174,7 @@ export function QuickAdd({
               exit={{ opacity: 0, scale: 0.9, y: -8 }}
               transition={{ type: "spring", stiffness: 520, damping: 36 }}
               style={{ transformOrigin: "top left" }}
-              className="absolute top-full left-0 z-30 mt-2 flex w-full max-w-md lg:w-md items-center gap-2 rounded-2xl border border-primary/50 bg-surface py-1.5 pr-1.5 pl-3 shadow-pop ring-4 ring-primary/10"
+              className="absolute top-full left-0 z-30 mt-2 flex w-full max-w-md lg:w-md flex-wrap items-center gap-2 rounded-2xl border border-primary/50 bg-surface py-1.5 pr-1.5 pl-3 shadow-pop ring-4 ring-primary/10"
             >
               {fields}
             </motion.form>
@@ -183,7 +193,7 @@ export function QuickAdd({
             layoutId={id}
             onSubmit={onSubmit}
             transition={{ type: "spring", stiffness: 520, damping: 38 }}
-            className="flex items-center gap-2 rounded-2xl border border-primary/50 bg-surface py-1.5 pr-1.5 pl-3 shadow-pop ring-4 ring-primary/10"
+            className="flex flex-wrap items-center gap-2 rounded-2xl border border-primary/50 bg-surface py-1.5 pr-1.5 pl-3 shadow-pop ring-4 ring-primary/10"
           >
             {fields}
           </motion.form>

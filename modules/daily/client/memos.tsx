@@ -4,6 +4,7 @@
 import { ArrowUpRight, Feather, Pencil, Search, Star, Trash2, X } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
+import { WorkMention } from "./work-mention";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/core/ui";
@@ -680,15 +681,7 @@ function LinkedContent({ memo, query }: { memo: MemoEntry; query: string }) {
   let pos = 0;
   for (const link of memo.mentions) {
     parts.push(<Highlight key={"t" + pos} text={memo.content.slice(pos, link.start)} query={query} />);
-    parts.push(
-      <Link
-        key={"m" + link.start}
-        href={"/m/library?item=" + encodeURIComponent(link.itemId)}
-        className="font-medium text-primary hover:underline"
-      >
-        @{link.title}
-      </Link>,
-    );
+    parts.push(<WorkMention key={link.start} mention={link} />);
     pos = link.start + link.title.length + 1;
   }
   return (

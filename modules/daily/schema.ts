@@ -77,7 +77,7 @@ export const dailyReviews = sqliteTable(
   (t) => [uniqueIndex("daily_reviews_user_date").on(t.userId, t.date)],
 );
 
-export type Task = typeof dailyTasks.$inferSelect;
+export type Task = typeof dailyTasks.$inferSelect & { mentions?: import("@/core/data/mentions").Mention[] };
 export type Memo = typeof dailyMemos.$inferSelect;
 
 // memoId 为空时为待发布文件，或由 deletedAt 标记的保留文件。

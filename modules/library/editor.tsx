@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { Camera, ChevronDown, ChevronRight, Feather, Pencil, Trash2 } from "lucide-react";
+import { AddToDaily } from "./add-to-daily";
 import { RatingControl } from "./rating";
+import { downloadBookCover } from "./books";
 import { Button, cn } from "@/core/ui";
 import { DeleteAction } from "@/core/ui/delete-action";
 import { kinds, labels, statuses, transition, type Item, type Result } from "./model";
@@ -36,8 +38,25 @@ export function Editor({ draft, close, save, remove }: Props) {
   const unit = book ? "页数" : "集数";
   const [retry, setRetry] = useState(0);
   const [failed, setFailed] = useState(false);
-  const remote = preview(v);
+  const remote = book ? "" : preview(v);
+  const bookPoster = book && !old && !clear && !file ? v.poster : "";
+  const downloading = !!bookPoster && !failed;
   const src = local || (!clear && (old ? url(old) : remote && remote + (retry ? "&retry=" + retry : ""))) || "";
+  useEffect(() => {
+    if (!bookPoster) return;
+    const controller = new AbortController();
+    downloadBookCover(bookPoster, v.alternatePoster, controller.signal).then(
+      (image) => {
+        if (controller.signal.aborted) return;
+        upload(image);
+        setLocal(URL.createObjectURL(image));
+      },
+      () => {
+        if (!controller.signal.aborted) setFailed(true);
+      },
+    );
+    return () => controller.abort();
+  }, [bookPoster, v.alternatePoster, retry]);
   useEffect(
     () => () => {
       if (local) URL.revokeObjectURL(local);
@@ -89,7 +108,7 @@ export function Editor({ draft, close, save, remove }: Props) {
     );
   }
   async function submit() {
-    if (busy) return;
+    if (busy || bookPoster) return;
     lock(true);
     setError("");
     try {
@@ -104,7 +123,12 @@ export function Editor({ draft, close, save, remove }: Props) {
       )
         data = { ...v, ...transition(v, "done") };
       const body = new FormData();
-      body.set("entry", JSON.stringify({ ...data, removeCover: clear }));
+      // 书籍只上传已下载的文件，避免服务器根据封面编号再次请求外网。
+      body.set("entry", JSON.stringify({
+        ...data,
+        ...(book && { poster: undefined, alternatePoster: undefined, edition: undefined }),
+        removeCover: clear,
+      }));
       if (file) body.set("cover", file);
       await save(body);
     } catch (e) {
@@ -236,7 +260,11 @@ export function Editor({ draft, close, save, remove }: Props) {
                   }}
                 />
               </label>
-              {failed && remote && !file && (
+              {downloading && <p role="status" className="text-center text-xs text-muted">下载封面中…</p>}
+              {failed && bookPoster && (
+                <p role="alert" className="text-center text-xs text-danger">封面下载失败</p>
+              )}
+              {failed && (remote || bookPoster) && !file && (
                 <button
                   type="button"
                   className="w-full text-xs text-primary"
@@ -248,7 +276,7 @@ export function Editor({ draft, close, save, remove }: Props) {
                   重试加载
                 </button>
               )}
-              {src && editing && (
+              {(src || bookPoster) && editing && (
                 <button
                   type="button"
                   className="w-full text-xs text-muted"
@@ -260,7 +288,7 @@ export function Editor({ draft, close, save, remove }: Props) {
                     patch({ poster: "" });
                   }}
                 >
-                  {failed ? "不使用封面" : "移除封面"}
+                  {failed || downloading ? "不使用封面" : "移除封面"}
                 </button>
               )}
             </div>
@@ -337,6 +365,7 @@ export function Editor({ draft, close, save, remove }: Props) {
               </p>
             </details>
           )}
+          {old && !editing && <AddToDaily key={old.id} item={old} />}
           {old && !editing && (
             <Link
               href={"/m/daily/memos?item=" + old.id}
@@ -371,7 +400,7 @@ export function Editor({ draft, close, save, remove }: Props) {
                 className="grid size-11 place-items-center rounded-xl text-muted transition hover:bg-danger/10 hover:text-danger"
                 heading="删除作品？"
                 subject={`《${old.title}》`}
-                description="封面、进度和评分会一并删除。Moments 中的原文会保留，作品链接将失效。"
+                description="封面、进度和评分会一并删除。Daily 任务和 Moments 中的原文会保留，作品链接将失效。"
                 onDelete={remove}
               >
                 <Trash2 size={17} />
@@ -387,10 +416,10 @@ export function Editor({ draft, close, save, remove }: Props) {
             </Button>
             <Button
               type="submit"
-              disabled={busy}
+              disabled={busy || !!bookPoster}
               className="min-h-11 flex-1"
             >
-              {busy ? "处理中…" : old ? "保存" : "加入收藏"}
+              {busy ? "处理中…" : downloading ? "正在下载封面…" : old ? "保存" : "加入收藏"}
             </Button>
           </div>
         </div>

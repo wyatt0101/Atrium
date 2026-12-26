@@ -26,11 +26,12 @@ export function moveMentions(before: string, after: string, links: Mention[]) {
 }
 
 export function useMentionInput(
-  area: RefObject<HTMLTextAreaElement | null>,
+  area: RefObject<HTMLTextAreaElement | HTMLInputElement | null>,
   content: string,
   links: Mention[],
   change: (value: string, links: Mention[]) => void,
   busy: boolean,
+  compact = false,
 ) {
   const [range, select] = useState<{ start: number; end: number } | null>(null);
   const [choices, setChoices] = useState<Choice[]>();
@@ -101,6 +102,7 @@ export function useMentionInput(
     <button
       type="button"
       disabled={busy}
+      onMouseDown={(e) => e.preventDefault()}
       aria-label="关联作品"
       title="关联作品"
       onClick={() => {
@@ -113,7 +115,7 @@ export function useMentionInput(
       className="flex gap-1 items-center rounded-xl p-2 text-sm text-primary hover:bg-primary/10"
     >
       <AtSign size={16} />
-      作品
+      {!compact && "作品"}
     </button>
   );
   const panel = show && (

@@ -29,7 +29,7 @@ test("收藏升级保留旧记录，可重复执行，收藏与搜索按用户�
   old.close();
 
   const { api } = await import("./api");
-  const { listMemos, createMemo, updateMemo, memoStats, deleteMemo } = await import("./data");
+  const { listMemos, listMemosInRange, createMemo, updateMemo, memoStats, deleteMemo } = await import("./data");
   const first = listMemos(1)[0];
   assert.equal(first.content, "旧记录");
   assert.equal(first.favorite, false);
@@ -48,6 +48,8 @@ test("收藏升级保留旧记录，可重复执行，收藏与搜索按用户�
   assert.equal((await patch(other.id, false)).status, 404);
   assert.equal(memoStats(2).favorites, 1);
   const second = createMemo(1, data);
+  assert.deepEqual(listMemosInRange(1, first.date, first.date).map((m) => m.id), [second.id, first.id]);
+  assert.deepEqual(listMemosInRange(1, "2025-02-03", "2025-02-09"), []);
   assert.equal(second.favorite, false);
   await patch(second.id, true);
   updateMemo(1, second.id, { content: "修改后的记录" });

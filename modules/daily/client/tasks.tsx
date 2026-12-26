@@ -13,8 +13,9 @@ export function AddTaskForm({ plannedDate, placeholder, hotkey }: { plannedDate:
       placeholder={placeholder}
       hotkey={hotkey}
       popover
-      onAdd={async (title) => {
-        await callApi("/tasks", "POST", { title, plannedDate });
+      closeOnAdd
+      onAdd={async (title, mentions) => {
+        await callApi("/tasks", "POST", { title, mentions, plannedDate });
         router.refresh();
       }}
     />

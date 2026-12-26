@@ -93,7 +93,7 @@ const POST: ModuleApiHandler = async (req, { slug, user }) => {
       if (!title) return bad("title 不能为空");
       const plannedDate = body.plannedDate ?? null;
       if (plannedDate !== null && !isDateString(plannedDate)) return bad("plannedDate 格式应为 YYYY-MM-DD");
-      return Response.json(createTask(user.id, title, plannedDate), { status: 201 });
+      return Response.json(createTask(user.id, title, plannedDate, body.mentions), { status: 201 });
     }
     case "memos": {
       // body: { content, date?: "YYYY-MM-DD", minute?: 0~1439 }，不传就是此刻
@@ -129,6 +129,7 @@ const PATCH: ModuleApiHandler = async (req, { slug, user }) => {
         const title = text(body.title);
         if (!title) return bad("title 不能为空");
         patch.title = title;
+        patch.mentions = body.mentions;
       }
       if ("plannedDate" in body) {
         if (body.plannedDate !== null && !isDateString(body.plannedDate))

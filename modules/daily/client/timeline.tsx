@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import { Visibility } from "@/core/finance/editor";
 import type { DailyExpenses } from "@/core/finance/model";
 import { ExpenseMarkers } from "./expenses";
+import { TaskTitle } from "./task-title";
 import { cn } from "@/core/ui";
 import { DAY_MINUTES, formatMinutes } from "../date";
 import type { MemoEntry } from "../data";
@@ -222,9 +223,9 @@ function Block({
         compact ? "flex items-center gap-2" : "py-1.5",
       )}
     >
-      <p className={cn("truncate font-medium", done && "line-through")}>
+      <p className={cn("truncate font-medium", !!task.mentions?.length && "flex items-center", done && "line-through")}>
         {done && <Check className="mr-1 inline size-3" />}
-        {task.title}
+        <TaskTitle task={task} />
       </p>
       <p className={cn("truncate opacity-70 tabular-nums", compact && "shrink-0")}>
         {formatMinutes(start)} – {formatMinutes(start + task.durationMin)}

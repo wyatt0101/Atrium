@@ -11,8 +11,21 @@ CREATE TABLE IF NOT EXISTS library_mentions(
 );
 CREATE INDEX IF NOT EXISTS library_mentions_item ON library_mentions(user_id,item_id,memo_id);
 `;
-export function hasMentions(db: Database.Database) {
-  return !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='library_mentions'").get();
+export const taskMentionsSchema = `
+CREATE TABLE IF NOT EXISTS library_task_mentions(
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ task_id INTEGER NOT NULL, position INTEGER NOT NULL,
+ item_id TEXT NOT NULL REFERENCES library_items(id) ON DELETE CASCADE,
+ title TEXT NOT NULL, PRIMARY KEY(user_id,task_id,position)
+);
+CREATE INDEX IF NOT EXISTS library_task_mentions_item ON library_task_mentions(user_id,item_id,task_id);
+`;
+type Source = "memo" | "task";
+function table(source: Source) {
+  return source === "task" ? "library_task_mentions" : "library_mentions";
+}
+export function hasMentions(db: Database.Database, source: Source = "memo") {
+  return !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table(source));
 }
 export function itemTitle(db: Database.Database, uid: number, id: string) {
   if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='library_items'").get()) return;
@@ -21,21 +34,22 @@ export function itemTitle(db: Database.Database, uid: number, id: string) {
     | undefined;
 }
 
-// 在写入 Moment 的同一事务中调用。未选择候选项的 @ 与邮件地址保持普通文本。
+// 在写入任务或 Moment 的同一事务中调用。未选择候选项的 @ 与邮件地址保持普通文本。
 export function saveMentions(
   db: Database.Database,
   uid: number,
-  memo: number,
+  record: number,
   content: string,
   input: unknown,
+  source: Source = "memo",
 ) {
   if (!Array.isArray(input) || input.length > 100) throw new MentionError("每条记录最多关联 100 次作品");
-  if (hasMentions(db)) db.prepare("DELETE FROM library_mentions WHERE user_id=? AND memo_id=?").run(uid, memo);
+  if (hasMentions(db, source)) db.prepare(`DELETE FROM ${table(source)} WHERE user_id=? AND ${source}_id=?`).run(uid, record);
   if (!input.length) return;
-  if (!hasMentions(db)) db.exec(mentionsSchema);
+  if (!hasMentions(db, source)) db.exec(source === "task" ? taskMentionsSchema : mentionsSchema);
   let end = 0;
   const insert = db.prepare(
-    "INSERT INTO library_mentions(user_id,memo_id,position,item_id,title) VALUES (?,?,?,?,?)",
+    `INSERT INTO ${table(source)}(user_id,${source}_id,position,item_id,title) VALUES (?,?,?,?,?)`,
   );
   for (const m of input) {
     if (!m || typeof m.itemId !== "string" || !Number.isSafeInteger(m.start) || m.start < end)
@@ -43,7 +57,7 @@ export function saveMentions(
     const title = itemTitle(db, uid, m.itemId);
     if (!title || !content.startsWith("@" + title, m.start))
       throw new MentionError("关联作品已变更，请重新选择");
-    insert.run(uid, memo, m.start, m.itemId, title);
+    insert.run(uid, record, m.start, m.itemId, title);
     end = m.start + title.length + 1;
   }
 }
@@ -54,23 +68,24 @@ export function withMentions<T extends { id: number; content: string }>(
   uid: number,
   memos: T[],
   all = false,
+  source: Source = "memo",
 ) {
   const links = new Map<number, (Mention & { saved: string })[]>();
-  if (memos.length && hasMentions(db)) {
+  if (memos.length && hasMentions(db, source)) {
     const ids = all ? [] : memos.map((m) => m.id);
     const rows = db
       .prepare(
-        `SELECT m.memo_id AS memoId,m.position AS start,m.item_id AS itemId,m.title AS saved,i.title
- FROM library_mentions m JOIN library_items i ON i.id=m.item_id AND i.user_id=m.user_id
+        `SELECT m.${source}_id AS recordId,m.position AS start,m.item_id AS itemId,m.title AS saved,i.title
+ FROM ${table(source)} m JOIN library_items i ON i.id=m.item_id AND i.user_id=m.user_id
  WHERE m.user_id=? ${
-   all ? "" : "AND m.memo_id IN (" + ids.map(() => "?").join(",") + ")"
- } ORDER BY m.memo_id,m.position`,
+   all ? "" : `AND m.${source}_id IN (` + ids.map(() => "?").join(",") + ")"
+ } ORDER BY m.${source}_id,m.position`,
       )
-      .all(uid, ...ids) as (Mention & { memoId: number; saved: string })[];
+      .all(uid, ...ids) as (Mention & { recordId: number; saved: string })[];
     for (const row of rows) {
-      const group = links.get(row.memoId) ?? [];
+      const group = links.get(row.recordId) ?? [];
       group.push(row);
-      links.set(row.memoId, group);
+      links.set(row.recordId, group);
     }
   }
   return memos.map((m) => {
@@ -86,4 +101,11 @@ export function withMentions<T extends { id: number; content: string }>(
     }
     return { ...m, content: content + m.content.slice(cursor), mentions };
   });
+}
+
+export function withTaskMentions<T extends { id: number; title: string }>(
+  db: Database.Database, uid: number, tasks: T[], all = false,
+) {
+  const linked = withMentions(db, uid, tasks.map(({ id, title }) => ({ id, content: title })), all, "task");
+  return tasks.map((task, i) => ({ ...task, title: linked[i].content, mentions: linked[i].mentions }));
 }

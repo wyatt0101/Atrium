@@ -1,5 +1,6 @@
 "use client";
 import { Artwork } from "./artwork";
+import { bookCoverURL } from "./books";
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Clapperboard, Tv, X } from "lucide-react";
@@ -25,6 +26,7 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
   return data;
 }
 export function preview(row: Result) {
+  if (row.kind === "book") return row.poster ? bookCoverURL(row.poster, "M") : "";
   return row.poster
     ? base +
         "/preview?" +
@@ -63,6 +65,7 @@ export function Poster({
         <Image
           key={src}
           unoptimized
+          referrerPolicy="no-referrer"
           fill
           alt=""
           src={src}

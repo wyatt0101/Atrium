@@ -26,8 +26,10 @@ import { DeleteAction } from "@/core/ui/delete-action";
 import { addDays, DAY_MINUTES, formatDateLabel, formatDuration, formatMinutes, parseTime, today } from "../date";
 import type { MemoEntry } from "../data";
 import type { Task } from "../schema";
+import { EditTaskButton, TaskEditor } from "./task-editor";
 import { callApi } from "./api";
 import { goBackToCalendar } from "./back-to-calendar";
+import { TaskTitle } from "./task-title";
 import { AddTaskForm } from "./tasks";
 import { PX_PER_MIN, snap, Timeline, TIMELINE_ID } from "./timeline";
 
@@ -201,6 +203,7 @@ export function DayBoard({
   const plannedMin = onTimeline.reduce((a, t) => a + t.durationMin, 0);
 
   return (
+    <TaskEditor>
     <DndContext id={dndId} sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={endDrag}>
       <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-4 sm:space-y-6 lg:col-span-2">
@@ -211,7 +214,7 @@ export function DayBoard({
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="relative flex w-full items-center gap-2 lg:w-auto">
-              <AddTaskForm plannedDate={date} hotkey="n" placeholder={isToday ? "今天要做什么？回车添加，可以连续输入" : `给 ${formatDateLabel(date)} 加个任务`} />
+              <AddTaskForm plannedDate={date} hotkey="n" placeholder={isToday ? "今天要做什么？回车添加" : `给 ${formatDateLabel(date)} 加个任务`} />
               <button
                 type="button"
                 aria-label="跳到时刻表"
@@ -263,6 +266,7 @@ export function DayBoard({
         )}
       </DragOverlay>
     </DndContext>
+    </TaskEditor>
   );
 }
 
@@ -468,7 +472,8 @@ function TileView({ task, date, actions, overlay }: { task: Task; date: string; 
             )}
           </AnimatePresence>
         </button>
-        <p className={cn("min-w-0 flex-1 text-sm leading-snug font-medium wrap-anywhere lg:line-clamp-3", done && "text-muted line-through")}>{task.title}</p>
+        <p className={cn("min-w-0 flex-1 text-sm leading-snug font-medium wrap-anywhere lg:line-clamp-3", done && "text-muted line-through")}><TaskTitle task={task} /></p>
+        {done && actions && <EditTaskButton task={task} className="size-9 lg:size-7" />}
         {!done && actions && (
           <button
             type="button"
@@ -534,6 +539,7 @@ function TileView({ task, date, actions, overlay }: { task: Task; date: string; 
             expanded ? "flex" : "hidden",
           )}
         >
+          <EditTaskButton task={task} className="size-10 lg:size-7" />
           <TileBtn title="移到明天" onClick={() => actions.tomorrow(task)}>
             <ArrowRight className="size-3.5" />
           </TileBtn>
