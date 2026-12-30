@@ -2,7 +2,7 @@
 
 import { DndContext, MouseSensor, TouchSensor, closestCenter, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import { motion } from "motion/react";
-import { Check, Circle, GripVertical, Pencil, Plus, Trash2, X, Zap } from "lucide-react";
+import { Check, Circle, Clock3, GripVertical, Pencil, Plus, Trash2, X, Zap } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { cn } from "@/core/ui";
@@ -185,7 +185,7 @@ export function QuickBar({ isToday, shortcuts, tasks, change, saving }: Controls
       ) : <QuickRow key={q.id} task={q} items={items} disabled={locked} move={move}>
         <div className="min-w-0 flex-1 py-1">
           <div className="wrap-anywhere"><TaskTitle task={q}/></div>
-          <div className="mt-0.5 text-xs text-muted tabular-nums">已完成 {q.completedCount} 次 · {q.durationMin} 分钟/段</div>
+          <div className="mt-0.5 text-xs text-muted tabular-nums">累计完成 {q.completedCount} 次 · 每次 {q.durationMin} 分钟</div>
         </div>
         <button type="button" disabled={pending || saving} onClick={() => setCompletion(q)}
           aria-label={(finished ? "恢复常用任务 " : "完结常用任务 ") + q.title}
@@ -214,24 +214,25 @@ export function QuickBar({ isToday, shortcuts, tasks, change, saving }: Controls
             <span className="line-clamp-2 min-w-0 wrap-anywhere"><TaskTitle task={q}/></span>
             {!adding && <Plus size={16} className="mt-0.5 shrink-0 text-primary"/>}
           </span>
+          <div className="flex items-center gap-1 text-xs font-medium text-primary tabular-nums">
+            <Clock3 size={13} aria-hidden="true"/>每次 {q.durationMin} 分钟
+          </div>
           <div className="flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted tabular-nums">
-            <span>已完成 {q.completedCount} 次</span><span>{q.durationMin} 分钟</span>
+            <span>累计完成 {q.completedCount} 次</span>
+            {instances.length > 0 && <span>{isToday ? "今日" : "当日"} {instances.length} 项</span>}
           </div>
           {adding ? <form className="flex min-w-0 items-center gap-1" onSubmit={async e => {
             e.preventDefault();
             const text = String(new FormData(e.currentTarget).get("remark") ?? "");
             if (await add(text)) setAnnotating(undefined);
           }}>
-            <input autoFocus name="remark" maxLength={120} aria-label="本次备注" placeholder="本次备注"
+            <input autoFocus name="remark" maxLength={120} aria-label="本次备注" placeholder="新任务的备注"
               disabled={saving} className={field + " flex-1"} />
-            <button className={primary} disabled={saving}>{isToday ? "安排" : "添加"}</button>
-            <button type="button" aria-label="取消备注" disabled={saving} className={icon} onClick={() => setAnnotating(undefined)}><X size={16}/></button>
-          </form> : <div className="mt-auto flex flex-wrap items-center justify-between gap-1 text-xs">
-            <span className="text-muted">{instances.length > 0 && (isToday ? "今日" : "当日") + " " + instances.length + " 项"}</span>
-            <button type="button" disabled={saving} aria-label={"为 " + q.title + " 添加备注并安排"}
-              className="relative -mr-1 flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-primary hover:bg-primary/10"
-              onClick={() => setAnnotating(q.id)}><Pencil size={12}/>备注</button>
-          </div>}
+            <button className={primary} disabled={saving}>新建任务</button>
+            <button type="button" aria-label="取消新建任务" disabled={saving} className={icon} onClick={() => setAnnotating(undefined)}><X size={16}/></button>
+          </form> : <button type="button" disabled={saving} aria-label={"带备注新建任务 " + q.title}
+            className="relative mt-auto flex min-h-9 items-center justify-center gap-1 rounded-lg bg-surface/80 px-1 text-xs font-medium text-primary transition hover:bg-surface active:scale-95"
+            onClick={() => setAnnotating(q.id)}><Plus size={14} aria-hidden="true"/>带备注新建</button>}
         </div>;
       })}
     </div>}

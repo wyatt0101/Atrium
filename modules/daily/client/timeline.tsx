@@ -9,6 +9,7 @@ import type { DailyExpenses } from "@/core/finance/model";
 import { ExpenseMarkers } from "./expenses";
 import { TaskTitle } from "./task-title";
 import { cn } from "@/core/ui";
+import { arrangeSlots } from "../week-layout";
 import { DAY_MINUTES, formatMinutes } from "../date";
 import type { MemoEntry } from "../data";
 import type { TaskSlot } from "../schema";
@@ -36,33 +37,6 @@ type Props = {
   onUnschedule: (id: number) => void;
   onToggle: (id: number) => void;
 };
-
-/** 重叠的任务块并排显示：计算每个块在第几列、一共几列 */
-function layoutLanes(tasks: Task[]) {
-  const sorted = [...tasks].sort((a, b) => a.scheduledStart! - b.scheduledStart! || b.durationMin - a.durationMin);
-  const result = new Map<number, { lane: number; lanes: number }>();
-  let cluster: Task[] = [];
-  let laneEnds: number[] = [];
-  let clusterEnd = -1;
-  const flush = () => {
-    for (const t of cluster) result.get(t.id)!.lanes = laneEnds.length;
-    cluster = [];
-    laneEnds = [];
-  };
-  for (const t of sorted) {
-    const start = t.scheduledStart!;
-    const end = start + t.durationMin;
-    if (start >= clusterEnd) flush();
-    let lane = laneEnds.findIndex((e) => e <= start);
-    if (lane === -1) lane = laneEnds.push(end) - 1;
-    else laneEnds[lane] = end;
-    result.set(t.id, { lane, lanes: 0 });
-    cluster.push(t);
-    clusterEnd = Math.max(clusterEnd, end);
-  }
-  flush();
-  return result;
-}
 
 export function Timeline(props: Props) {
   const { tasks, memos, isToday, preview, innerRef } = props;
@@ -97,7 +71,7 @@ export function Timeline(props: Props) {
     el.scrollTo({ top: Math.max(0, target * PX_PER_MIN), behavior: "instant" as ScrollBehavior });
   }, [isToday]);
 
-  const lanes = layoutLanes(tasks);
+  const layout = arrangeSlots(tasks);
 
   return (
     <div
@@ -144,10 +118,9 @@ export function Timeline(props: Props) {
         ))}
 
         <div className={cn("absolute inset-y-0 left-14", props.finance?.items.length ? "right-[72px]" : "right-2")}>
-          {tasks.map((t) => {
-            const l = lanes.get(t.id) ?? { lane: 0, lanes: 1 };
-            return <Block key={t.id} task={t} lane={l.lane} lanes={l.lanes} {...props} />;
-          })}
+          {layout.map(({ task, lane, columns }) => (
+            <Block key={task.id} task={task} lane={lane} lanes={columns} {...props} />
+          ))}
 
           {/* 拖动时的落点预览 */}
           {preview && (

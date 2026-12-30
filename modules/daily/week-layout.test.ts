@@ -40,3 +40,13 @@ test("重叠日程并排，首尾相连时复用位置，未排程任务保留�
   );
   assert.equal(layout.at(-1)?.end, 1440);
 });
+
+test("同一时刻开始，拖长第二段超过已完成的第一段时不换列", () => {
+  const first: WeekTask = { id: 9, slotId: 11, title: "A", scheduledStart: 660, durationMin: 60, status: "done" };
+  for (const durationMin of [30, 60, 75, 120, 45]) {
+    const second: WeekTask = { id: 2, slotId: 12, title: "B", scheduledStart: 660, durationMin, status: "todo" };
+    for (const input of [[second, first], [first, second]]) {
+      assert.deepEqual(arrange(input).map(x => [x.task.title, x.lane, x.columns]), [["A", 0, 2], ["B", 1, 2]]);
+    }
+  }
+});

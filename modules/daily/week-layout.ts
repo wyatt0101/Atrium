@@ -10,7 +10,12 @@ export function blocks(tasks: WeekTask[]): WeekTask[] {
 
 // 相交的日程并排展示。每组结束后重新分配宽度，避免独立的任务也被挤窄。
 export function arrange(tasks: WeekTask[]) {
-  const sorted = blocks(tasks)
+  return arrangeSlots(blocks(tasks));
+}
+
+// 日、周视图共用。同一开始时间按时间段 ID 排列，调整时长、切换完成状态都不会交换左右位置。
+export function arrangeSlots<T extends { id: number; slotId?: number; scheduledStart: number | null; durationMin: number }>(tasks: T[]) {
+  const sorted = tasks
     .flatMap((task) =>
       task.scheduledStart === null
         ? []
@@ -24,7 +29,7 @@ export function arrange(tasks: WeekTask[]) {
             },
           ],
     )
-    .sort((a, b) => a.start - b.start || b.end - a.end);
+    .sort((a, b) => a.start - b.start || (a.task.slotId ?? a.task.id) - (b.task.slotId ?? b.task.id));
   let lanes: number[] = [],
     group = 0;
   function finish(until: number) {
