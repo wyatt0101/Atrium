@@ -7,14 +7,37 @@ import { money, shanghai } from "@/core/finance/model";
 import { Card, cn } from "@/core/ui";
 import { imageURL } from "../daily/image-model";
 import { duration, periodOf, periods, type Period } from "./period";
-import { review } from "./data";
-import { Expenses, Feelings, Hours, Series } from "./charts";
+import { review, type Review } from "./data";
+import { Expenses, Feelings, MonthHours } from "./charts";
 
-import { Activity, Library, Panel, Section, TimeGroups, caption, pair, href } from "./shared";
+import { Library, Panel, Section, TimeGroups, caption, pair, href } from "./shared";
 import { Weekly } from "./weekly";
 import { Annual } from "./annual";
 
 const control = "grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2 transition hover:text-primary active:scale-95";
+
+function MonthTime({ r }: { r: Review }) {
+  const peak = Math.max(...r.daily.map(day => day.minutes));
+  const average = Math.round(r.minutes / r.daily.length);
+  return <Panel title="整月时间全景">
+    <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_13rem] lg:gap-7">
+      <dl className="grid min-w-0 grid-cols-2 items-center gap-y-3 rounded-2xl bg-surface-2/70 p-4 tabular-nums sm:grid-cols-[1.3fr_1fr_1fr] lg:order-last lg:grid-cols-1 lg:gap-0 lg:self-center lg:px-6 lg:py-8">
+        <div className="col-span-2 flex items-baseline justify-between gap-1 border-b border-border pb-3 sm:col-span-1 sm:block sm:border-0 sm:pb-0 lg:border-b lg:pb-6">
+          <dt className={caption}>本月投入</dt>
+          <dd className="text-2xl font-semibold tracking-tight text-primary sm:mt-1 lg:mt-2 lg:text-3xl">{duration(r.minutes)}</dd>
+        </div>
+        {([["日均投入", average], ["单日峰值", peak]] as const).map(([label,value],i) =>
+          <div key={label} className={cn("sm:border-l sm:border-border sm:pl-5 lg:border-l-0 lg:pt-6 lg:pl-0", i === 1 && "border-l border-border pl-4")}>
+            <dt className={caption}>{label}</dt>
+            <dd className="mt-1 text-lg font-medium tracking-tight lg:text-xl">{duration(value)}</dd>
+          </div>)}
+      </dl>
+      <div className="min-w-0">
+        <MonthHours peak={peak} groups={r.groups} days={r.daily.map(({date,slots,minutes})=>({date,slots,minutes}))}/>
+      </div>
+    </div>
+  </Panel>;
+}
 
 export async function Page({ user, slug, searchParams }: ModulePageContext) {
   if (slug.length) notFound();
@@ -52,14 +75,8 @@ export async function Page({ user, slug, searchParams }: ModulePageContext) {
       </dl>
     </Card>
     {unit === "week" ? <Weekly key={range.start} r={r}/> : unit === "year" ? <Annual key={range.start} r={r}/> : <>
-    <Activity daily={r.daily} active={r.active} annual={false}/>
     <Section number="01" name="时间与任务" href="/m/daily">
-      <div className={pair}>
-        <Panel title="每日投入">
-          <Series key={range.start+unit} labels={r.labels} points={r.trend}/>
-        </Panel>
-        <Panel title="每日时段"><Hours key={range.end+unit} days={r.daily.map(({date,slots,minutes})=>({date,slots,minutes}))} week={false}/></Panel>
-      </div>
+      <MonthTime key={range.end} r={r}/>
       <TimeGroups groups={r.groups} minutes={r.minutes}/>
     </Section>
     <Section number="02" name="生活瞬间" href="/m/daily/memos">
@@ -86,7 +103,7 @@ export async function Page({ user, slug, searchParams }: ModulePageContext) {
       {f ? <div className={pair}>
         <Panel title="收支概览" meta="人民币 · 不含转账">
           <div className="my-6 text-sm text-muted">净结余<div className="mt-2 text-3xl font-semibold tracking-tight text-foreground wrap-anywhere">{money(f.income-f.expense)}</div></div>
-          {([["总收入",f.income,"bg-success"],["总支出",f.expense,"bg-primary"]] as const).map(([label,n,c]) =>
+          {([["总收入",f.income,"bg-success"],["总支出",f.expense,"bg-(--review-outflow)"]] as const).map(([label,n,c]) =>
             <div key={label} className="mt-5"><div className="mb-2 flex flex-wrap justify-between gap-2 text-sm">{label}<b>{money(n)}</b></div>
               <div className="h-2 rounded-full bg-surface-2"><div className={cn("h-full rounded-full",c)} style={{width:100*n/Math.max(f.income,f.expense,1)+"%"}}/></div></div>)}
         </Panel>

@@ -139,6 +139,7 @@ export function changeSlot(userId: number, input: Record<string, unknown>) {
     const auto = action === "auto";
     if (auto && date !== today()) throw new ScheduleError("自动安排仅用于今天");
     const where = and(eq(tasks.userId, userId), eq(tasks.plannedDate, date));
+    let reused = false;
     let task: Task | undefined;
     let durationMin = DEFAULT_MINUTES;
     if (action === "plan" || (auto && input.quickId !== undefined)) {
@@ -147,13 +148,21 @@ export function changeSlot(userId: number, input: Record<string, unknown>) {
       if (!template) throw new ScheduleError("找不到常用任务");
       if (template.finishedAt) throw new ScheduleError("常用任务已完结，请先在管理中恢复");
       durationMin = template.durationMin;
-      const [linked] = withTaskMentions(db.$client, userId, [template], false, "quick");
-      task = tx.insert(tasks).values({
-        userId, quickId, plannedDate: date, title: linked.title, durationMin,
-        remark: taskRemark(input.remark),
-      }).returning().get();
-      saveMentions(db.$client, userId, task.id, task.title, linked.mentions, "task");
-      if (action === "plan") return { taskId: task.id, slot: undefined };
+      const remark = taskRemark(input.remark);
+      if (!remark) {
+        task = tx.select().from(tasks)
+          .where(and(where, eq(tasks.quickId, quickId), isNull(tasks.remark)))
+          .orderBy(asc(tasks.id)).get();
+        reused = !!task;
+      }
+      if (!task) {
+        const [linked] = withTaskMentions(db.$client, userId, [template], false, "quick");
+        task = tx.insert(tasks).values({
+          userId, quickId, plannedDate: date, title: linked.title, durationMin, remark,
+        }).returning().get();
+        saveMentions(db.$client, userId, task.id, task.title, linked.mentions, "task");
+      }
+      if (action === "plan") return { taskId: task.id, slot: undefined, reused };
     } else {
       const scope = and(eq(tasks.id, id(input.taskId)), eq(tasks.userId, userId));
       task = tx.select().from(tasks).where(scope).get();
@@ -173,6 +182,25 @@ export function changeSlot(userId: number, input: Record<string, unknown>) {
     const siblings = tx.select().from(slots).where(eq(slots.taskId, task.id)).all();
     const current = siblings.find(s => s.id === input.slotId);
     let slot: TaskSlot | undefined;
+    // 从成功提示补写备注时，只拆出这一次安排。普通卡片编辑仍作用于整项任务。
+    if (action === "separate") {
+      const remark = taskRemark(input.remark);
+      if (!remark || task.quickId === null || task.remark !== null || task.quickId !== input.quickId)
+        throw new ScheduleError("任务已变化，请刷新后重试");
+      if (input.slotId !== undefined && !current) throw new ScheduleError("找不到本次时间段");
+      const [linked] = withTaskMentions(db.$client, userId, [task]);
+      const separate = tx.insert(tasks).values({
+        userId, quickId: task.quickId, plannedDate: date, title: linked.title, remark,
+        durationMin: current?.durationMin ?? task.durationMin,
+      }).returning().get();
+      saveMentions(db.$client, userId, separate.id, separate.title, linked.mentions, "task");
+      if (current) {
+        tx.update(slots).set({taskId:separate.id}).where(eq(slots.id,current.id)).run();
+        syncTask(task);
+        syncTask(separate);
+      }
+      return { taskId: separate.id, slot: undefined, reused: false };
+    }
     if (action === "remove" || action === "toggle" || action === "complete" || action === "reopen") {
       if (!current) throw new ScheduleError("找不到时间段");
       if (action === "remove") tx.delete(slots).where(eq(slots.id, current.id)).run();
@@ -196,6 +224,6 @@ export function changeSlot(userId: number, input: Record<string, unknown>) {
         : tx.insert(slots).values({ taskId: task.id, ...block }).returning().get();
     }
     syncTask(task);
-    return { taskId: task.id, slot };
+    return { taskId: task.id, slot, reused };
   }, { behavior: "immediate" });
 }

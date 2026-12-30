@@ -87,7 +87,7 @@ export function review(uid: number, range: Range) {
   }]));
   const groups = new Map<number | null, Group>();
   const tasks = db.select({ id: t.id, date: t.plannedDate, status: t.status, quick: q.id, title: q.title,
-    taskTitle: unit === "week" ? sql<string>`${t.title} || coalesce(' · ' || ${t.remark}, '')` : sql<string>`''`, slot: s.scheduledStart, length: s.durationMin }).from(t)
+    taskTitle: unit !== "year" ? sql<string>`${t.title} || coalesce(' · ' || ${t.remark}, '')` : sql<string>`''`, slot: s.scheduledStart, length: s.durationMin }).from(t)
     .leftJoin(q, and(eq(t.quickId, q.id), eq(q.userId, uid)))
     .leftJoin(s, and(eq(s.taskId, t.id), eq(s.done, true)))
     .where(and(eq(t.userId, uid), between(t.plannedDate, start, end))).all();

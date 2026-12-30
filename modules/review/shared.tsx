@@ -5,6 +5,7 @@ import { Card, cn } from "@/core/ui";
 import { kinds, url } from "../library/model";
 import { Poster } from "../library/ui";
 import { duration, weekday, type Period } from "./period";
+import { timeColor } from "./time-colors";
 import type { Review } from "./data";
 
 export const caption = "text-xs leading-relaxed text-muted";
@@ -61,7 +62,6 @@ export function Activity({ daily, active, annual }: Pick<Review,"daily"|"active"
 export function TimeGroups({ groups, minutes }: Pick<Review,"groups"|"minutes">) {
   const ranked = groups.filter(g => g.id !== null);
   const parts = groups.filter(g => g.minutes);
-  const colors = ["var(--primary)","#329589","#c28c46","#9773aa","#5d84ad","#bd6d68"];
   return <div className={pair}>
     <Panel title="常用任务排行" meta="完成次数 / 投入时长">
       {ranked.length ? <ol className="thin-scroll max-h-64 space-y-4 overflow-y-auto">
@@ -77,9 +77,9 @@ export function TimeGroups({ groups, minutes }: Pick<Review,"groups"|"minutes">)
     <Panel title="时间构成" meta={duration(minutes)}>
       {minutes ? <>
         <div className="mb-5 flex h-7 overflow-hidden rounded-lg">{parts.map((g,i) =>
-          <span key={i} title={g.title} style={{width:g.minutes/minutes*100+"%",background:colors[i%colors.length]}}/>)}</div>
+          <span key={i} title={g.title} style={{width:g.minutes/minutes*100+"%",background:timeColor(g.id)}}/>)}</div>
         <ul className="thin-scroll max-h-52 space-y-2.5 overflow-y-auto">{parts.map((g,i) =>
-          <li key={i} className="flex items-center gap-2 text-sm"><span className="size-2 shrink-0 rounded-full" style={{background:colors[i%colors.length]}}/>
+          <li key={i} className="flex items-center gap-2 text-sm"><span className="size-2 shrink-0 rounded-full" style={{background:timeColor(g.id)}}/>
             <span className="mr-auto truncate">{g.title}</span><span className="shrink-0 text-muted">{duration(g.minutes)}</span>
             <b className="w-16 shrink-0 text-right">{(100*g.minutes/minutes).toFixed(1)}%</b></li>)}</ul>
       </> : <p className={caption}>完成时间段后，这里会显示各项任务的时长占比。</p>}

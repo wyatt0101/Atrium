@@ -198,6 +198,17 @@
   .notes-workspace > section h3 { font-size: 18px; }
   .notes-tree input { border: 1px solid var(--border); background: transparent; }
 
+  /* 回顾的收支沿用墨绿和砖红，分类另用低饱和的印刷色。 */
+  --review-outflow: var(--primary);
+  --review-category-1: #495f71;
+  --review-category-2: #93662f;
+  --review-category-3: #73617c;
+  --review-category-4: #656940;
+  --review-category-5: #865769;
+  --review-category-6: #6c5646;
+  --review-category-7: #476d73;
+  --review-category-8: #595766;
+
   /* Finance、Library 和数据管理 */
   .finance-dashboard {
     --expense-1: #893622;

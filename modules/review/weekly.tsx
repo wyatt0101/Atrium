@@ -44,13 +44,13 @@ export function Weekly({r}:{r:Review}) {
   const peak = Math.max(1,...r.flow.map(d=>d.expense));
   return <>
     <Panel title="一周时间全景" meta={duration(r.minutes)}>
-      <Hours days={r.daily.map(({date,slots,minutes})=>({date,slots,minutes}))} week/>
+      <Hours groups={r.groups} days={r.daily.map(({date,slots,minutes})=>({date,slots,minutes}))}/>
     </Panel>
     <div className={pair}>
       <Habits daily={r.daily} groups={r.groups}/>
       <div id="moods" className="scroll-mt-5">
         <Panel title="一周心情" meta={r.moodCount+" 条记录"}>
-          <Feelings series={r.moods} days={r.daily.map(({date,moments})=>({date,moments}))} week/>
+          <Feelings series={r.moods} days={r.daily.map(({date,moments})=>({date,moments}))}/>
         </Panel>
       </div>
     </div>

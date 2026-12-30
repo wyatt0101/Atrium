@@ -482,9 +482,7 @@ function Agenda({ uid, day, summary }: { uid: number; day: string; summary: Summ
               >
                 <span className="truncate">{t.title}{t.remark && " · " + t.remark}</span>
                 <span className="shrink-0 text-xs text-muted tabular-nums">
-                  {t.plannedDate !== day
-                    ? "顺延"
-                    : t.scheduledStart === null
+                  {t.plannedDate !== day || t.scheduledStart === null
                     ? "待安排"
                     : <>{t.slots.length > 1 && `${t.slots.filter(s => s.done).length}/${t.slots.length} 段 · `}{formatMinutes(t.scheduledStart)}</>}
                 </span>

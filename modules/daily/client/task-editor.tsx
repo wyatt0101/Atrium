@@ -5,14 +5,14 @@ import { Button, cn } from "@/core/ui";
 import { type LinkedTitle, useTaskTitle } from "./task-title";
 import { callApi } from "./api";
 
-type Target = LinkedTitle & { id: number; date?: string };
+type Target = LinkedTitle & { id: number; date?: string; split?: {date: string; slotId?: number} };
 const EditTask = createContext<(target: Target) => void>(() => {});
 
 export function AddRemarkButton({ task, dismiss }: { task: Target; dismiss: () => void }) {
   const edit = useContext(EditTask);
   return <button type="button" aria-haspopup="dialog"
-    className="min-h-9 shrink-0 rounded-xl bg-background/15 px-3 font-medium transition hover:bg-background/25 active:scale-95"
-    onClick={() => { edit(task); dismiss(); }}>添加备注</button>;
+    className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary/10 px-3 text-xs font-semibold whitespace-nowrap text-primary transition hover:bg-primary/15 active:scale-95"
+    onClick={() => { edit(task); dismiss(); }}><Pencil size={14}/>添加备注</button>;
 }
 
 export function EditTaskButton({ task, date, className }: {
@@ -73,6 +73,16 @@ export function TaskEditor({ children, onRename }: {
     setBusy(true);
     setError("");
     try {
+      if (target.split) {
+        if (remark?.trim()) {
+          await callApi("/slots", "POST", {
+            action: "separate", taskId: target.id, quickId: target.quickId, ...target.split, remark,
+          }, { inlineError: true });
+          router.refresh();
+        }
+        setTarget(null);
+        return;
+      }
       const patch = target.quickId != null ? { remark } : { title, remark, mentions: draft.links };
       const request = callApi<LinkedTitle>(`/tasks/${target.id}`, "PATCH", patch, { inlineError: true });
       if (onRename) await onRename(target, request);
@@ -122,7 +132,7 @@ export function TaskEditor({ children, onRename }: {
             </label>}
             {target.quickId == null && draft.picker.panel}
             {(target.quickId != null || target.remark) && <label className="mt-4 block text-sm text-muted">
-              本次备注
+              {target.split ? "本次备注（保存后单独成项）" : "本次备注"}
               <input name="remark" defaultValue={target.remark ?? ""} maxLength={120} disabled={busy}
                 className="mt-2 block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-base text-foreground outline-none focus:border-primary" />
             </label>}

@@ -14,7 +14,7 @@ import {
   type DragMoveEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { ArrowRight, Check, ChevronDown, CircleCheck, Clock, Ellipsis, GripVertical, Inbox, ListTodo, Trash2 } from "lucide-react";
+import { ArrowRight, Check, CircleAlert, Undo2, ChevronDown, CircleCheck, Clock, Ellipsis, GripVertical, Inbox, ListTodo, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -87,7 +87,7 @@ export function DayBoard({
     );
   }
 
-  const [notice, setNotice] = useState<{ text: string; slot?: TaskSlot; created?: { id: number; quickId: number; title: string } }>();
+  const [notice, setNotice] = useState<{ text: string; slot?: TaskSlot; created?: { id: number; quickId: number; title: string; split?: { date: string; slotId?: number } } }>();
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     if (!notice) return;
@@ -100,14 +100,17 @@ export function DayBoard({
     setSaving(true);
     setNotice(undefined);
     try {
-      const { taskId, slot } = await callApi<{ taskId: number; slot?: TaskSlot }>("/slots", "POST", { ...input, date }, { inlineError: true });
+      const { taskId, slot, reused } = await callApi<{ taskId: number; slot?: TaskSlot; reused: boolean }>("/slots", "POST", { ...input, date }, { inlineError: true });
       const template = shortcuts.find(q => q.id === input.quickId);
-      const created = template && { id: taskId, quickId: template.id, title: template.title };
+      const created = template && {
+        id: taskId, quickId: template.id, title: template.title,
+        split: reused ? {date, slotId:slot?.id} : undefined,
+      };
       if (input.action === "plan") {
-        setNotice({ text: "已添加到待安排", created });
+        setNotice({ text: reused ? "当天已有此任务" : "已添加到待安排", created });
       } else if (input.action === "auto" && slot) {
         const end = slot.scheduledStart + slot.durationMin;
-        setNotice({ text: `已安排 ${formatMinutes(slot.scheduledStart)} – ${end === DAY_MINUTES ? "24:00" : formatMinutes(end)}`, slot, created });
+        setNotice({ text: `${reused ? "已追加" : "已安排"} ${formatMinutes(slot.scheduledStart)} – ${end === DAY_MINUTES ? "24:00" : formatMinutes(end)}`, slot, created });
         innerRef.current?.parentElement?.scrollTo({ top: Math.max(0, slot.scheduledStart * PX_PER_MIN - 80), behavior: "smooth" });
       }
       return true;
@@ -278,12 +281,19 @@ export function DayBoard({
           </div>
 
           <QuickBar isToday={isToday} shortcuts={shortcuts} change={change} saving={saving}/>
-          {notice && <div role="status" className="fixed bottom-6 left-1/2 z-50 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-2xl bg-foreground px-3 py-2 text-xs text-background shadow-pop sm:gap-3 sm:px-4 sm:text-sm">
-            <span>{notice.text}</span>
-            {notice.created && <AddRemarkButton task={notice.created} dismiss={() => setNotice(undefined)} />}
-            {notice.slot && <button className="min-h-9 shrink-0 font-medium underline underline-offset-4" onClick={() => void change({
-              action: "remove", taskId: notice.slot!.taskId, slotId: notice.slot!.id,
-            })}>撤销此段</button>}
+          {notice && <div role="status" className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col gap-2 rounded-2xl border border-border bg-surface p-2.5 text-sm text-foreground shadow-pop sm:bottom-6 sm:flex-row sm:items-center sm:gap-4">
+            <div className="flex min-w-0 items-center gap-2.5 pr-2">
+              {notice.created || notice.slot
+                ? <span className="grid size-8 shrink-0 place-items-center rounded-full bg-success/12 text-success"><Check size={17} strokeWidth={2.5}/></span>
+                : <CircleAlert size={18} className="ml-1 shrink-0 text-danger"/>}
+              <span className="font-medium tabular-nums wrap-anywhere">{notice.text}</span>
+            </div>
+            {(notice.created || notice.slot) && <div className="flex shrink-0 items-center gap-1.5">
+              {notice.created && <AddRemarkButton task={notice.created} dismiss={() => setNotice(undefined)} />}
+              {notice.slot && <button type="button" className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-medium whitespace-nowrap text-muted transition hover:bg-surface-2 hover:text-foreground active:scale-95" onClick={() => void change({
+                action: "remove", taskId: notice.slot!.taskId, slotId: notice.slot!.id,
+              })}><Undo2 size={14}/>撤销此段</button>}
+            </div>}
           </div>}
           <div className="space-y-4">
             <Group tone="todo" title="待安排" tasks={unscheduled} empty="没有待安排的任务，点上面的「添加任务」" dropHint={dropRule("todo", dragging)} {...{ date, drag, actions }} />
@@ -495,7 +505,6 @@ function TileView({ task, date, actions, overlay, minutes }: { task: Task; minut
   const [expanded, setExpanded] = useState(false);
   const done = task.status === "done";
   const { count, total } = progress(task.slots);
-  const carried = !done && task.plannedDate !== null && task.plannedDate < date;
   const onTimeline = task.plannedDate === date && task.scheduledStart !== null;
 
   return (
@@ -559,7 +568,6 @@ function TileView({ task, date, actions, overlay, minutes }: { task: Task; minut
             {task.slots.length > 1 ? `${count}/${task.slots.length} 段 · ${total} 分` : formatMinutes(task.scheduledStart!)}
           </span>
         )}
-        {carried && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-amber-700 dark:text-amber-300">顺延</span>}
         {!onTimeline && !done && <span className="text-muted">{minutes} 分</span>}
       </div>
 

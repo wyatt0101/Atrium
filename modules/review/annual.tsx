@@ -139,14 +139,14 @@ export function Annual({r}:{r:Review}) {
         </Card>
         <div className={pair}>
           <Panel title="月度收支" meta={biggest?.expense ? "支出最高 · "+Number(biggest.date.slice(-2))+" 月" : ""}>
-            <div className="mb-3 flex gap-4 text-xs"><span className="text-success">● 收入</span><span className="text-primary">● 支出</span></div>
+            <div className="mb-3 flex gap-4 text-xs"><span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-success"/>收入</span><span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-(--review-outflow)"/>支出</span></div>
             <div className="flex h-48 gap-1">
               {r.flow.map((row,i)=><Link key={row.date} href={href("month",row.date+"-01")}
                 className="flex min-w-0 flex-1 flex-col items-center justify-end gap-2 text-[10px]"
                 title={money(row.income)+" / "+money(row.expense)}>
                 <span className="flex h-40 w-full max-w-10 items-end justify-center gap-px">
                   <span className="w-2/5 rounded-t bg-success" style={{height:row.income/peak*100+"%"}}/>
-                  <span className="w-2/5 rounded-t bg-primary" style={{height:row.expense/peak*100+"%"}}/>
+                  <span className="w-2/5 rounded-t bg-(--review-outflow)" style={{height:row.expense/peak*100+"%"}}/>
                 </span>{i+1}月
               </Link>)}
             </div>
