@@ -8,7 +8,7 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { arrangeSlots } from "../daily/week-layout";
 import { categoryColor as color } from "./category-color";
-import { timeColor } from "./time-colors";
+import { timeColors } from "./time-colors";
 import { addDays, weekdays, formatMinutes } from "../daily/date";
 import { treemap } from "../finance/treemap";
 import type { Review } from "./data";
@@ -143,7 +143,7 @@ const time = (minute: number) => minute === 1440 ? "24:00" : formatMinutes(minut
 type ScheduleDay = Pick<Review["daily"][number], "slots"|"minutes"|"date">;
 type Schedule = { days: ScheduleDay[]; groups: Review["groups"] };
 
-function TimeLegend({groups}: Pick<Schedule,"groups">) {
+function TimeLegend({groups, timeColor}: Pick<Schedule,"groups"> & { timeColor: ReturnType<typeof timeColors> }) {
   const visible = groups.filter(g => g.minutes > 0);
   if (!visible.length) return null;
   return <ul aria-label="时间图例" className="mb-5 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted">
@@ -162,10 +162,11 @@ function segments(day: ScheduleDay) {
 
 export function Hours({ days, groups }: Schedule) {
   const [detail, setDetail] = useState("");
+  const timeColor = timeColors(groups);
   const rows = [...days];
   while (rows.length < 7) rows.push({date:addDays(days[0].date,rows.length),minutes:0,slots:[]});
   return <>
-    <TimeLegend groups={groups}/>
+    <TimeLegend groups={groups} timeColor={timeColor}/>
     <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-xs">
       <span/>
       <div className="relative h-4 text-[10px] text-muted">
@@ -193,6 +194,7 @@ export function Hours({ days, groups }: Schedule) {
 }
 
 export function MonthHours({ days, groups, peak }: Schedule & { peak: number }) {
+  const timeColor = timeColors(groups);
   const [selected, select] = useState(() => {
     const last = days.findLastIndex(d => d.minutes > 0);
     return last < 0 ? days.length - 1 : last;
@@ -201,7 +203,7 @@ export function MonthHours({ days, groups, peak }: Schedule & { peak: number }) 
   const [year, month] = days[0].date.split("-").map(Number);
   const length = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return <>
-    <TimeLegend groups={groups}/>
+    <TimeLegend groups={groups} timeColor={timeColor}/>
     <div className="mb-2 flex items-center justify-between text-xs text-muted">
       <span>每日投入</span>
       <span>{selected+1}日 · <b className="font-medium text-foreground">{duration(current.minutes)}</b></span>
@@ -245,7 +247,7 @@ export function MonthHours({ days, groups, peak }: Schedule & { peak: number }) 
         </Link>
         <span>{current.minutes ? duration(current.minutes) : "暂无已完成时间段"}</span>
       </div>
-      <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+      <ul key={current.date} aria-label={current.date+" 已完成时间段"} className="thin-scroll mt-2 flex h-16 flex-wrap content-start gap-x-5 gap-y-2 overflow-y-auto [scrollbar-gutter:stable]">
         {segments(current).map(({task,start,end}) => <li key={task.id} className="flex min-w-0 items-center gap-2">
           <span className="size-2 shrink-0 rounded-full" style={{background:timeColor(task.group)}}/>
           <span className="shrink-0 text-muted">{time(start)}–{time(end)}</span>

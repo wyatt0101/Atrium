@@ -1,3 +1,4 @@
+import { timeColors } from "./time-colors";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -110,4 +111,16 @@ test("年度照片优先覆盖不同月份，保留优先级并按时间排序",
   assert.deepEqual(annualSelection([...december,...earlier]),[...earlier,december[0]]);
   assert.deepEqual(annualSelection(december),december.slice(0,12).reverse());
   assert.deepEqual(annualSelection([]),[]);
+});
+
+test("时间图只给可见任务分配颜色，稀疏编号和时长排序不影响区分", () => {
+  const groups = [null, 1, 7, 92, 101, 120, 133, 150, 167, 201].map(id => ({id, minutes:30}));
+  const color = timeColors([...groups, {id:2, minutes:0}]);
+  const reordered = timeColors([...groups].reverse());
+  assert.equal(new Set(groups.map(g=>color(g.id))).size,groups.length);
+  for (const {id} of groups) assert.equal(color(id),reordered(id));
+  assert.match(color(null), /--time-other/);
+  assert.match(color(1), /--time-task-7,/);
+  assert.match(color(7), /--time-task-4,/);
+  assert.match(color(92), /--time-task-1,/);
 });

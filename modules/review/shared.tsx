@@ -5,7 +5,7 @@ import { Card, cn } from "@/core/ui";
 import { kinds, url } from "../library/model";
 import { Poster } from "../library/ui";
 import { duration, weekday, type Period } from "./period";
-import { timeColor } from "./time-colors";
+import { timeColors } from "./time-colors";
 import type { Review } from "./data";
 
 export const caption = "text-xs leading-relaxed text-muted";
@@ -60,6 +60,7 @@ export function Activity({ daily, active, annual }: Pick<Review,"daily"|"active"
 }
 
 export function TimeGroups({ groups, minutes }: Pick<Review,"groups"|"minutes">) {
+  const timeColor = timeColors(groups);
   const ranked = groups.filter(g => g.id !== null);
   const parts = groups.filter(g => g.minutes);
   return <div className={pair}>
