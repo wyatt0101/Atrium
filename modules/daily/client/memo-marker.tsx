@@ -20,12 +20,12 @@ const AXIS_X = 48;
 
 type Cluster = { key: number; minute: number; memos: MemoEntry[] };
 
-function clusterMemos(memos: MemoEntry[], week: boolean): Cluster[] {
+function clusterMemos(memos: MemoEntry[], week: boolean, pxPerMin: number): Cluster[] {
   const sorted = [...memos].sort((a, b) => a.minute - b.minute || a.id - b.id);
   const out: Cluster[] = [];
   for (const m of sorted) {
     const last = out.at(-1);
-    if (last && (week ? m.minute - last.minute < 22 : m.minute - last.memos.at(-1)!.minute < MERGE_MIN)) last.memos.push(m);
+    if (last && (week ? (m.minute - last.minute) * pxPerMin < 24 : m.minute - last.memos.at(-1)!.minute < MERGE_MIN)) last.memos.push(m);
     else out.push({ key: m.id, minute: m.minute, memos: [m] });
   }
   if (week) for (const group of out) group.memos.reverse();
@@ -40,7 +40,7 @@ export function MemoMarkers({ memos, pxPerMin, weekStart }: {
 }) {
   const week = weekStart !== undefined;
   const axis = week ? 10 : AXIS_X;
-  const clusters = clusterMemos(memos, week);
+  const clusters = clusterMemos(memos, week, pxPerMin);
   const [hover, setHover] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
   const anchors = useRef(new Map<number, HTMLButtonElement>());

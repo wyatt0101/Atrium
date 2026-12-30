@@ -62,13 +62,15 @@
   .home-panel { transition-property: transform, border-color, color; }
   .home-panel:hover { border-color: color-mix(in srgb, var(--primary) 25%, var(--border)); }
 
-  @media (min-width: 768px) {
+  @media (min-width: 64rem) {
     .platform-nav { width: 212px; }
     .platform-nav > div:first-child { padding: 28px; font-size: 23px; }
     .platform-nav > div:first-child > span { font-size: inherit; letter-spacing: -.04em; }
     .platform-nav nav { gap: 1px; }
     .platform-nav a, .platform-nav button[aria-haspopup] { font-size: 13px; padding-block: 9px; }
     .platform-nav a:not([aria-current]), .platform-nav button[aria-haspopup] { color: var(--muted); }
+  }
+  @media (min-width: 768px) {
     .home-dashboard > :not(:last-child) { margin-block-end: 14px; }
     .home-dashboard > .grid, .home-dashboard > .grid > .grid { gap: 14px; }
     .home-panel { padding: 19px; }

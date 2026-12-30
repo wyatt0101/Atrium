@@ -22,6 +22,16 @@ async function ThemePicker() {
   return user && <Appearance key={user.id} initial={getTheme(user.id)} />;
 }
 
+function Logout() {
+  return (
+    <form action="/api/auth/logout" method="post">
+      <button type="submit" title="退出登录" className="rounded-md p-1.5 text-muted hover:bg-border/60 hover:text-foreground">
+        <LogOut className="size-4" />
+      </button>
+    </form>
+  );
+}
+
 async function UserBadge() {
   const user = await getCurrentUser();
   return (
@@ -34,15 +44,16 @@ async function UserBadge() {
 
 export default function PlatformLayout({ children }: LayoutProps<"/">) {
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="platform-nav relative flex shrink-0 flex-col border-b border-border bg-surface md:sticky md:top-0 md:h-screen md:w-60 md:border-r md:border-b-0">
+    <div className="flex min-h-(--app-height) flex-col lg:flex-row">
+      <aside className="platform-nav relative flex shrink-0 flex-col border-b border-border bg-surface lg:sticky lg:top-(--safe-top) lg:h-(--app-height) lg:w-60 lg:border-r lg:border-b-0">
         <div className="flex items-center justify-between px-5 py-4">
           <Brand />
-          <div className="-my-1 -mr-2 flex md:hidden">
+          <div className="-my-1 -mr-2 flex items-center gap-2 lg:hidden">
             <NavLink href="/data"><Database className="size-4" />数据管理</NavLink>
+            <div className="hidden md:block"><Logout /></div>
           </div>
         </div>
-        <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:overflow-y-auto">
+        <nav className="flex gap-1 md:max-lg:justify-evenly overflow-x-auto px-3 pb-3 lg:flex-1 lg:flex-col lg:overflow-y-auto">
           <NavLink href="/">
             <House className="size-4" />
             Home
@@ -57,18 +68,14 @@ export default function PlatformLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={null}>
           <ThemePicker />
         </Suspense>
-        <div className="hidden px-3 pb-3 md:block">
+        <div className="hidden px-3 pb-3 lg:block">
           <NavLink href="/data"><Database className="size-4" />数据管理</NavLink>
         </div>
-        <div className="hidden items-center justify-between gap-2 border-t border-border px-4 py-3 md:flex">
+        <div className="hidden items-center justify-between gap-2 border-t border-border px-4 py-3 lg:flex">
           <Suspense fallback={<span className="text-sm text-muted">…</span>}>
             <UserBadge />
           </Suspense>
-          <form action="/api/auth/logout" method="post">
-            <button type="submit" title="退出登录" className="rounded-md p-1.5 text-muted hover:bg-border/60 hover:text-foreground">
-              <LogOut className="size-4" />
-            </button>
-          </form>
+          <Logout />
         </div>
       </aside>
       <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8">{children}</main>

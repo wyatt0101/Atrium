@@ -63,7 +63,7 @@
     box-shadow: inset 3px 0 var(--primary);
     background: color-mix(in srgb, var(--primary) 8%, transparent);
   }
-  @media (min-width: 768px) {
+  @media (min-width: 64rem) {
     .platform-nav { width: clamp(178px, 16vw, 238px); }
     .platform-nav > div:first-child { padding: 30px 24px; }
     .platform-nav :is(a, button[aria-haspopup]) { padding-block: 11px; }

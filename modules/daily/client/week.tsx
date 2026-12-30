@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Check,
@@ -35,7 +35,7 @@ const daily = (date: string) => "/m/daily/day/" + date + "/week";
 const control =
   "grid size-9 place-items-center rounded-xl text-muted hover:bg-surface-2 hover:text-foreground transition active:scale-95";
 const endTime = (end: number) => (end >= 1440 ? "24:00" : formatMinutes(end));
-const hourHeight = 68;
+
 
 export function WeekCalendar({ date, today, days }: { date: string; today: string; days: Day[] }) {
   const router = useRouter();
@@ -53,6 +53,18 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
   for (const m of moments) times.push(Math.max(0, m.minute - 10), m.minute + 10);
   const start = Math.floor(Math.min(480, ...times) / 60);
   const end = Math.min(24, Math.ceil(Math.max(1200, ...times) / 60));
+  // 可用高度由导航、工具栏和待安排区共同决定，任务与刻度始终共用同一比例。
+  const grid = useRef<HTMLDivElement>(null);
+  const [gridHeight, setGridHeight] = useState(480);
+  useLayoutEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setGridHeight(entry.contentRect.height));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [agenda]);
+  const hourHeight = gridHeight / (end - start);
+  const tickStep = hourHeight >= 16 ? 1 : hourHeight >= 8 ? 2 : 3;
   const range =
     first.slice(0, 4) +
     "年" +
@@ -91,11 +103,11 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
       setPending(undefined);
     }
   }
-  const row = "grid grid-cols-[54px_repeat(7,minmax(0,1fr))]";
+  const row = "grid grid-cols-[36px_repeat(7,minmax(0,1fr))] sm:grid-cols-[54px_repeat(7,minmax(0,1fr))]";
   const hasUntimed = all.some((t) => t.scheduledStart === null);
   return (
     <TaskEditor>
-    <div className="mx-auto max-w-[1520px] space-y-4">
+    <div className={cn("mx-auto max-w-[1520px]", agenda ? "space-y-4" : "week-overview flex h-full flex-col gap-2 [&>*]:shrink-0")}>
       <div className="module-toolbar week-toolbar flex flex-wrap items-center justify-between gap-2">
         <h1 className="module-title text-lg font-semibold tracking-tight sm:text-2xl">{range}</h1>
         <div className="flex items-center gap-1 max-sm:w-full">
@@ -123,12 +135,12 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
           </Link>
         </div>
       </div>
-      <div className="flex items-center justify-between gap-2 text-sm">
+      <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
         <div className="flex items-center gap-3">
           <span className="text-muted">
             已完成 <b className="text-foreground">{complete}</b> / {all.length} 项
           </span>
-          <div className="hidden h-1.5 w-20 min-[390px]:block overflow-hidden rounded-full bg-primary/10 sm:w-32">
+          <div className="hidden h-1.5 w-20 sm:block overflow-hidden rounded-full bg-primary/10 sm:w-32">
             <div
               className="h-full rounded-full bg-primary transition-all"
               style={{ width: (100 * complete) / (all.length || 1) + "%" }}
@@ -143,16 +155,15 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
         )}
         <button
           type="button"
-          className="hidden items-center gap-2 rounded-xl px-3 py-2 text-muted transition hover:bg-surface-2 lg:flex"
+          className="flex shrink-0 items-center gap-1 rounded-xl px-1 py-1.5 text-muted transition hover:bg-surface-2 sm:gap-2 sm:px-3"
           onClick={() => setAgenda(!agenda)}
         >
           {agenda ? <Columns3 size={16} /> : <List size={16} />}
           {agenda ? "时刻表" : "列表"}
         </button>
-        <span className="hidden text-xs text-muted sm:block lg:hidden">周视图</span>
       </div>
       <div
-        className={cn("ui-card rounded-[22px] border border-border/80 bg-surface shadow-card", !agenda && "lg:hidden")}
+        className={cn("ui-card rounded-[22px] border border-border/80 bg-surface shadow-card", !agenda && "hidden")}
       >
         <nav
           aria-label="本周日期"
@@ -255,7 +266,7 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
         ))}
       </div>
       {!agenda && (
-        <div className="ui-card hidden rounded-[22px] border border-border bg-surface shadow-card lg:block">
+        <div className="ui-card flex min-h-0 flex-1 flex-col rounded-[22px] border border-border bg-surface pb-2 shadow-card">
           <div
             className={cn(
               row,
@@ -269,15 +280,15 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
               <Link
                 key={day}
                 href={daily(day)}
-                className="flex flex-col items-center gap-1 border-l border-border/70 py-3 transition hover:bg-primary/5"
+                className="flex flex-col items-center gap-0.5 border-l border-border/70 py-1 sm:py-2 transition hover:bg-primary/5"
               >
                 <span className={cn("text-xs", i >= 5 ? "text-primary" : "text-muted")}>
-                  周{weekdays[i]} · {tasks.length} 项
-                  {memos.length > 0 && <span className="ml-1 inline-flex items-center gap-0.5 text-primary"><Feather size={11} />{memos.length}</span>}
+                  周{weekdays[i]}<span className="hidden md:inline"> · {tasks.length} 项</span>
+                  {memos.length > 0 && <span className="ml-1 hidden items-center gap-0.5 text-primary lg:inline-flex"><Feather size={11} />{memos.length}</span>}
                 </span>
                 <span
                   className={cn(
-                    "grid size-9 place-items-center rounded-xl text-lg font-semibold",
+                    "grid size-6 place-items-center rounded-lg text-sm font-semibold sm:size-7 sm:text-base",
                     today === day && "bg-primary text-white",
                   )}
                 >
@@ -287,10 +298,15 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
             ))}
           </div>
           {hasUntimed && (
-            <div className={cn(row, "border-b border-border")}>
-              <span className="py-3 text-center text-xs text-muted">待安排</span>
+            <div className={cn(row, "thin-scroll max-h-16 shrink-0 overflow-y-auto border-b border-border")}>
+              <span className="py-2 text-center text-[10px] text-muted sm:text-xs">待安排</span>
               {days.map(({ day, tasks }) => (
                 <div key={day} className="space-y-1 border-l border-border p-1">
+                  {tasks.some(t => t.scheduledStart === null) && (
+                    <Link href={daily(day)} className="block rounded bg-amber-400/15 py-1 text-center text-xs sm:hidden">
+                      {tasks.filter(t => t.scheduledStart === null).length}
+                    </Link>
+                  )}
                   {tasks
                     .filter((t) => t.scheduledStart === null)
                     .map((t) => (
@@ -298,7 +314,7 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
                         key={t.id}
                         title={t.title}
                         className={cn(
-                          "relative block truncate rounded-lg px-2 py-1.5 text-xs hover:brightness-95",
+                          "relative hidden truncate rounded-lg px-2 py-1 sm:block text-xs hover:brightness-95",
                           t.status === "done"
                             ? "bg-success/10 text-success line-through"
                             : "bg-amber-400/15 text-amber-700 dark:text-amber-300",
@@ -312,19 +328,16 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
               ))}
             </div>
           )}
-          <div className={row}>
-            <div>
-              {Array.from({ length: end - start }, (_, i) => (
-                <div
-                  key={i}
-                  style={{ height: hourHeight }}
-                  className="pt-1 text-center text-[11px] text-muted tabular-nums"
-                >
-                  {formatMinutes((start + i) * 60)}
-                </div>
+          <div ref={grid} className={cn(row, "mt-2 min-h-48 flex-1")} aria-label="本周时间轴">
+            <div className="relative text-center text-[10px] text-muted tabular-nums sm:text-[11px]">
+              {Array.from({ length: end - start + 1 }, (_, i) => (
+                <span key={i} style={{ top: (100 * i) / (end - start) + "%" }}
+                  className={cn("absolute inset-x-0 -translate-y-1/2", i !== 0 && i !== end - start && (i % tickStep !== 0 || end - start - i < tickStep) && "invisible")}>
+                  {endTime((start + i) * 60)}
+                </span>
               ))}
             </div>
-            {days.map(({ day, tasks, memos }) => (
+            {days.map(({ day, tasks, memos }, dayIndex) => (
               <div
                 key={day}
                 className={cn("relative border-l border-border/80", day === today && "bg-primary/[.035]")}
@@ -336,7 +349,7 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
                   style={{
                     backgroundImage:
                       "linear-gradient(to bottom,transparent 49%,var(--border) 50%,transparent 51%,transparent calc(100% - 1px),var(--border) 0)",
-                    backgroundSize: "100% " + hourHeight + "px",
+                    backgroundSize: "100% " + 100 / (end - start) + "%",
                   }}
                 />
                 {memos.length > 0 && (
@@ -344,35 +357,44 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
                 )}
                 <div className={cn("pointer-events-none absolute inset-0", memos.length > 0 && "left-5")}>
                   {arrange(tasks).map(({ task, start: at, end: until, lane, columns }) => {
+                    const pixels = (until - at) * hourHeight / 60;
                     const time = formatMinutes(at) + " – " + endTime(until);
                     return (
                       <div
-                        key={task.slotId ?? task.id}
-                        title={time + " · " + task.title}
+                        key={task.slotId ? "s" + task.slotId : task.id}
                         style={{
-                          top: (at / 60 - start) * hourHeight,
-                          height: ((until - at) * hourHeight) / 60,
+                          top: ((at / 60 - start) * 100) / (end - start) + "%",
+                          height: ((until - at) * 100) / (60 * (end - start)) + "%",
                           left: (100 * lane) / columns + "%",
                           width: 100 / columns + "%",
                         }}
-                        className="pointer-events-auto absolute px-0.5 pb-px transition hover:brightness-95"
+                        className="group/slot pointer-events-auto absolute min-h-[2px] px-px pb-px sm:px-0.5 hover:z-[6] focus-within:z-[6]"
                       >
-                        <Link href={daily(day)} aria-label={task.title + "，查看当天"} className="absolute inset-0" />
+                        <Link href={daily(day)} aria-label={time + " " + task.title + "，查看当天"} className="absolute inset-0" />
+                        <div aria-hidden="true" className={cn(
+                          "pointer-events-none absolute hidden w-max max-w-52 rounded-lg border border-border bg-surface px-3 py-2 text-xs shadow-pop group-hover/slot:block group-focus-within/slot:block",
+                          dayIndex < 4 ? "left-0" : "right-0",
+                          at / 60 - start < 3 ? "top-full mt-1" : "bottom-full mb-1",
+                        )}>
+                          <div className="font-medium wrap-anywhere">{task.title}{task.remark && " · " + task.remark}</div>
+                          <div className="mt-0.5 text-muted tabular-nums">{time}</div>
+                        </div>
                         <div
                           className={cn(
-                            "h-full overflow-hidden rounded-md border-l-[3px] px-1.5 text-xs font-medium",
-                            until - at >= 30 && "pt-1",
+                            "h-full overflow-hidden rounded-sm border-l-[3px] text-[11px] leading-3 font-medium sm:px-1",
+                            pixels >= 20 && "pt-1",
+                            pixels < 14 && "text-[10px] leading-[10px]",
                             task.status === "done"
                               ? "border-emerald-500 bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
                               : "border-primary bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200",
                           )}
                         >
-                          <div className="flex items-center truncate">
+                          {pixels >= 11 && <div className="hidden items-center truncate sm:flex">
                             {task.status === "done" ? "✓ " : ""}
-                            <TaskTitle task={task} />
-                          </div>
-                          {until - at >= 40 && (
-                            <div className="mt-1 truncate text-[11px] font-normal opacity-75">{time}</div>
+                            <TaskTitle task={task} hideOccurrence />
+                          </div>}
+                          {pixels >= 36 && (
+                            <div className="mt-1 hidden truncate text-[11px] font-normal opacity-75 sm:block">{time}</div>
                           )}
                         </div>
                       </div>

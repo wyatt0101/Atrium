@@ -40,6 +40,20 @@ export function Appearance({ initial }: { initial: Theme }) {
     };
   }, []);
 
+  // 从主题 CSS 读取实际背景，跟随外观切换、跨设备同步和系统深色模式。
+  useEffect(() => {
+    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+    function updateColor() {
+      const color = getComputedStyle(document.documentElement).getPropertyValue("--background").trim();
+      for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+        if (color && window.matchMedia(meta.media).matches) meta.content = color;
+      }
+    }
+    updateColor();
+    scheme.addEventListener("change", updateColor);
+    return () => scheme.removeEventListener("change", updateColor);
+  }, [selected]);
+
   async function apply(theme: Theme) {
     if (saving.current || selected === theme) return;
     reading.current?.abort();
@@ -64,14 +78,14 @@ export function Appearance({ initial }: { initial: Theme }) {
   }
 
   return (
-    <div data-theme={selected} className="theme-picker absolute top-3 right-[108px] md:static md:px-3">
+    <div data-theme={selected} className="theme-picker absolute top-3 right-[108px] md:right-[148px] lg:static lg:px-3">
       <button
         aria-label="外观"
         aria-haspopup="dialog"
-        className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-sm hover:bg-border/60 md:px-3"
+        className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-sm hover:bg-border/60 lg:px-3"
         onClick={() => dialog.current?.showModal()}
       >
-        <Palette className="size-4" /><span className="hidden md:inline">外观</span>
+        <Palette className="size-4" /><span className="hidden lg:inline">外观</span>
       </button>
       <dialog
         ref={dialog}

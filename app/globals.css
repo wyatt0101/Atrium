@@ -4,6 +4,9 @@
 
 /* 平台统一配色：模块里用 bg-background / bg-surface / text-muted / border-border / bg-primary 等类名 */
 :root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --app-height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
   --background: #f5f6fa;
   --surface: #ffffff;
   --surface-2: #f0f1f6;
@@ -56,9 +59,19 @@
 }
 
 body {
+  padding: var(--safe-top) env(safe-area-inset-right, 0px) var(--safe-bottom) env(safe-area-inset-left, 0px);
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+}
+
+/* 周视图让时间轴填满导航和工具栏之外的空间，列表仍按内容自然滚动。 */
+body > div:has(> main .week-overview) {
+  height: var(--app-height);
+}
+.platform-nav + main:has(.week-overview) {
+  min-height: 0;
+  padding-block: clamp(8px, 1.6dvh, 20px);
 }
 
 /* 细滚动条 */

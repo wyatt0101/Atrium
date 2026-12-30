@@ -3,7 +3,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/core/auth/session";
 
+// 安装时系统可能不携带登录 Cookie，只公开清单及对应的应用图标。
+const installFiles = new Set(["/manifest.webmanifest", "/apple-touch-icon.png", "/atrium-192.png", "/atrium-512.png"]);
+
 export async function proxy(req: NextRequest) {
+  if (installFiles.has(req.nextUrl.pathname)) return NextResponse.next();
   const userId = await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
   if (userId !== null) return NextResponse.next();
 
