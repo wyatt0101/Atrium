@@ -139,7 +139,17 @@ test("Moments 原图分块上传、账号隔离、编辑、回收和 ZIP 恢复"
   const { manage } = await import("../notes/data");
   const root = manage(1, { action: "create", name: "课程", parentId: null })!;
   const section = manage(1, { action: "create", name: "第一章", parentId: root.id })!;
-  assert.equal((await patch({ title: "第一课", folderId: section.id })).status, 200);
+  db.$client.prepare("UPDATE daily_memos SET title=?, folder_id=? WHERE id=?").run("第一课",section.id,entry.id);
+  for (let i=0;i<2;i++) execFileSync(process.execPath, ["--import","tsx","scripts/migrate-notes.ts"]);
+  assert.equal(photoArchive(1,"all",1).total,0);
+  assert.equal(listMemosOfDay(1,entry.date).length,0);
+  assert.equal((await get(id,"original",2)).status,404);
+  assert.deepEqual(Buffer.from(await (await get(id)).arrayBuffer()),png);
+  assert(!JSON.stringify(personalExport(1,"moments")).includes("第一课"));
+  const added = manage(1,{action:"saveNote",title:"图",folderId:section.id,content:"",imageIds:[avifId]})!;
+  assert.equal((await get(avifId,"thumb")).status,200);
+  assert.equal((await call("POST","memos",{imageIds:[avifId]})).status,400);
+  manage(1,{action:"deleteNote",id:added.id});
   const exported = personalExport(1, "notes");
   assert("notes" in exported);
   assert.equal(exported.notes.length, 1);
@@ -158,21 +168,21 @@ test("Moments 原图分块上传、账号隔离、编辑、回收和 ZIP 恢复"
   writeFileSync(join(dir, "restore.zip"), zip);
   execFileSync("unzip", ["-q", join(dir, "restore.zip"), "-d", join(dir, "restore")]);
   const restored = new Database(join(dir, "restore/app.db"), { readonly: true });
-  const originals = restored.prepare("SELECT path FROM daily_memo_images").pluck().all() as string[];
+  const originals = restored.prepare("SELECT path FROM notes_images").pluck().all() as string[];
   assert.equal(originals.length, 1);
   assert.deepEqual(readFileSync(join(dir, "restore/uploads", originals[0])), png);
-  assert.deepEqual(restored.prepare(`SELECT m.title, m.content, f.name FROM daily_memos m
+  assert.deepEqual(restored.prepare(`SELECT m.title, m.content, f.name FROM notes_entries m
     JOIN notes_folders f ON f.id=m.folder_id WHERE m.id=?`).get(entry.id),
     { title: "第一课", content: "图文", name: "第一章" });
   restored.close();
   const cleanupPath = join(dir, "uploads", originals[0]);
-  await call("DELETE", "memos/" + entry.id);
+  manage(1,{action:"deleteNote",id:entry.id});
   assert.equal(photoArchive(1, "all", 1).total, 0);
   assert.equal((await get(id)).status, 404);
   assert.equal((await get(id, "original")).status, 404);
   await collectImages(Date.now() + 2 * 86400000);
   assert(existsSync(cleanupPath));
-  assert.equal(db.$client.prepare("SELECT count(*) FROM daily_memo_images").pluck().get(), 2);
+  assert.equal(db.$client.prepare("SELECT count(*) FROM daily_memo_images").pluck().get(), 3);
   await collectImages(Date.now() + 31 * 86400000);
   assert(!existsSync(cleanupPath));
   assert.equal(db.$client.prepare("SELECT count(*) FROM daily_memo_images").pluck().get(), 0);

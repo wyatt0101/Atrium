@@ -52,6 +52,25 @@ export const libraryMentions = sqliteTable(
   ],
 );
 
+export const noteMentions = sqliteTable(
+  "notes_mentions",
+  {
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    noteId: integer("note_id").notNull(),
+    position: integer("position").notNull(),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => libraryItems.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.noteId, t.position] }),
+    index("notes_mentions_item").on(t.userId, t.itemId, t.noteId),
+  ],
+);
+
 export const libraryTaskMentions = sqliteTable(
   "library_task_mentions",
   {

@@ -26,7 +26,7 @@ export function withSlots<T extends { id: number }>(userId: number, rows: T[]) {
 const quickPosition = sql<number>`coalesce(${quick.sortOrder}, ${quick.id})`;
 
 export function templates(userId: number) {
-  // 每天只有一条关联任务。直接按完成状态统计，撤销或删除后也能同步更新。
+  // 每个任务只计一次，时间段不单独计数。直接按完成状态统计，撤销或删除后也能同步更新。
   const rows = db.select({ ...getTableColumns(quick), completedCount: count(tasks.id) })
     .from(quick).leftJoin(tasks, and(eq(tasks.userId, userId), eq(tasks.quickId, quick.id), eq(tasks.status, "done")))
     .where(eq(quick.userId, userId)).groupBy(quick.id).orderBy(asc(quickPosition), asc(quick.id)).all();
@@ -125,6 +125,13 @@ export function applyTaskSchedule(task: Task, patch: Partial<Task>) {
   if (patch.status) db.update(slots).set({ done: patch.status === "done" }).where(scope).run();
 }
 
+export function taskRemark(value: unknown) {
+  if (value == null) return null;
+  if (typeof value !== "string" || value.length > 120 || /[\r\n]/.test(value))
+    throw new ScheduleError("备注限 120 字以内，不能换行");
+  return value.trim() || null;
+}
+
 export function changeSlot(userId: number, input: Record<string, unknown>) {
   return db.transaction(tx => {
     const { action, date } = input;
@@ -140,16 +147,13 @@ export function changeSlot(userId: number, input: Record<string, unknown>) {
       if (!template) throw new ScheduleError("找不到常用任务");
       if (template.finishedAt) throw new ScheduleError("常用任务已完结，请先在管理中恢复");
       durationMin = template.durationMin;
-      task = tx.select().from(tasks).where(and(where, eq(tasks.quickId, quickId))).get();
-      const existed = !!task;
-      // 仅在当天首次排期时复制关联，后续追加时间段保留当天任务自己的编辑。
-      if (!task) {
-        const [linked] = withTaskMentions(db.$client, userId, [template], false, "quick");
-        task = tx.insert(tasks).values({ userId, quickId, plannedDate: date, title: linked.title, durationMin }).returning().get();
-        saveMentions(db.$client, userId, task.id, task.title, linked.mentions, "task");
-      }
-      // 补记和预先规划只添加日任务，重复提交保留原有安排及完成状态。
-      if (action === "plan") return { taskId: task.id, existed, slot: undefined };
+      const [linked] = withTaskMentions(db.$client, userId, [template], false, "quick");
+      task = tx.insert(tasks).values({
+        userId, quickId, plannedDate: date, title: linked.title, durationMin,
+        remark: taskRemark(input.remark),
+      }).returning().get();
+      saveMentions(db.$client, userId, task.id, task.title, linked.mentions, "task");
+      if (action === "plan") return { taskId: task.id, slot: undefined };
     } else {
       const scope = and(eq(tasks.id, id(input.taskId)), eq(tasks.userId, userId));
       task = tx.select().from(tasks).where(scope).get();

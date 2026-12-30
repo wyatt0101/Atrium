@@ -1,7 +1,6 @@
-import { applyTaskSchedule, withSlots } from "./schedule";
+import { applyTaskSchedule, ScheduleError, taskRemark, withSlots } from "./schedule";
 import { DEFAULT_MINUTES } from "./slots";
-import { archiveFields, directories } from "../notes/data";
-import { pathName } from "../notes/model";
+import { NotesError } from "../notes/data";
 import { hasMentions, saveMentions, withMentions, withTaskMentions, type Mention } from "@/core/data/mentions";
 // 数据访问层：页面（服务端组件）和接口（api.ts）共用这些函数。
 // 规则：每个函数第一个参数都是 userId，所有查询都带上 user_id 条件。
@@ -19,7 +18,8 @@ import { dailyMemos, dailyReviews, dailyTasks, type Memo, type Task, type TaskSl
 const occurrence = sql<number | null>`case when daily_tasks.quick_id is not null then (
   select count(*) from daily_tasks as previous
   where previous.user_id = daily_tasks.user_id and previous.quick_id = daily_tasks.quick_id
-    and previous.planned_date <= daily_tasks.planned_date
+    and (previous.planned_date < daily_tasks.planned_date or
+      (previous.planned_date = daily_tasks.planned_date and previous.id <= daily_tasks.id))
 ) end`;
 
 /** 任务池：还没排进任何一天的未完成任务 */
@@ -71,6 +71,7 @@ export function createTask(userId: number, title: string, plannedDate: string | 
 }
 
 export type TaskPatch = {
+  remark?: unknown;
   mentions?: unknown;
   title?: string;
   plannedDate?: string | null;
@@ -84,7 +85,11 @@ export function updateTask(userId: number, id: number, patch: TaskPatch): Task |
   if (!task) return undefined;
 
   const values: Partial<Task> = {};
-  if (patch.title !== undefined) values.title = patch.title;
+  if (patch.remark !== undefined) values.remark = taskRemark(patch.remark);
+  if (patch.title !== undefined) {
+    if (task.quickId != null) throw new ScheduleError("请在常用任务管理中修改名称");
+    values.title = patch.title;
+  }
   if (patch.plannedDate !== undefined) {
     values.plannedDate = patch.plannedDate;
     // 换了日期，原来的时刻表位置就不再有效（除非同时给了新位置）
@@ -133,7 +138,7 @@ export const MEMO_PAGE_SIZE = 30;
 const MEMO_SEARCH_LIMIT = 100;
 
 /** 读出来的随手记一定带时间点（minute 不为空） */
-export type MemoEntry = Omit<Memo, "minute"> & { minute: number; folderPath: string; images: MemoImage[]; mentions: Mention[] };
+export type MemoEntry = Omit<Memo, "minute"> & { minute: number; images: MemoImage[]; mentions: Mention[] };
 
 /** 时间线翻页的位置：上一页最后一条的 日期 + 分钟 + id */
 export type MemoCursor = { date: string; minute: number; id: number };
@@ -152,10 +157,7 @@ function backfillMemoMinutes(userId: number) {
 }
 
 function entries(uid: number, rows: ReturnType<typeof toEntry>[]) {
-  const folders = rows.some(row => row.folderId) ? directories(uid) : [];
-  return withMentions(db.$client, uid, withImages(uid, rows)).map(row => ({
-    ...row, folderPath: pathName(folders, row.folderId),
-  }));
+  return withMentions(db.$client, uid, withImages(uid, rows));
 }
 function mentioned(uid: number, item: string) {
   return hasMentions(db.$client)
@@ -277,6 +279,13 @@ export function categoryCounts(userId: number, item?: string) {
 }
 
 /** 新建随手记：不传日期/时间就是“此刻” */
+function momentTitle({title, folderId}: {title?: unknown; folderId?: unknown}) {
+  if (folderId != null) throw new NotesError("请在 Notes 中创建笔记");
+  if (title != null && (typeof title !== "string" || title.length > 160 || /[\r\n]/.test(title)))
+    throw new NotesError("标题须在 160 字以内，不能换行");
+  return { title: title?.trim() || null };
+}
+
 export function createMemo(
   userId: number,
   input: { title?: unknown; folderId?: unknown; content: string; categories?: MemoCategory[]; moods?: Mood[]; date?: string; minute?: number; imageIds?: string[]; mentions?: unknown },
@@ -287,7 +296,7 @@ export function createMemo(
       .insert(dailyMemos)
       .values({
         userId,
-        ...archiveFields(userId, input),
+        ...momentTitle(input),
         content: input.content,
         categories: input.categories ?? [],
         moods: input.categories?.includes("mood") ? input.moods : [],
@@ -316,7 +325,7 @@ export function updateMemo(userId: number, id: number, patch: MemoPatch): MemoEn
     if (title !== undefined || folderId !== undefined) {
       const previous = tx.select().from(dailyMemos).where(where).get();
       if (!previous) return;
-      Object.assign(changes, archiveFields(userId, { title, folderId }, previous));
+      Object.assign(changes, momentTitle({ title: title === undefined ? previous.title : title, folderId }));
     }
     if (changes.categories && !changes.categories.includes("mood")) changes.moods = [];
     const row = tx
@@ -384,6 +393,8 @@ export function getDayActivity(userId: number, date: string) {
 // ───────────────────────── 日历（月视图） ─────────────────────────
 
 export type CalendarTask = {
+  remark?: string | null;
+  quickId?: number | null;
   occurrence?: number | null;
   slots?: TaskSlot[];
   mentions?: Mention[];
@@ -409,6 +420,8 @@ export function calendarRange(userId: number, first: string, last: string) {
       occurrence,
       id: dailyTasks.id,
       title: dailyTasks.title,
+      remark: dailyTasks.remark,
+      quickId: dailyTasks.quickId,
       status: dailyTasks.status,
       scheduledStart: dailyTasks.scheduledStart,
       durationMin: dailyTasks.durationMin,

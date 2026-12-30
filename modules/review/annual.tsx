@@ -162,7 +162,7 @@ export function Annual({r}:{r:Review}) {
           <div className="flex size-full flex-col items-center justify-center overflow-hidden rounded-xl" style={{background:`color-mix(in srgb,${colors[i%colors.length]} 20%,var(--surface))`}}>
             <span className="max-w-full truncate px-2 font-medium">{r.notes[i].name}</span><span className="text-sm">{r.notes[i].count} 篇</span>
           </div>
-        </div>)}</div> : <Card>今年还没有归档笔记</Card>}
+        </div>)}</div> : <Card>今年还没有笔记</Card>}
     </Section>
   </>;
 }

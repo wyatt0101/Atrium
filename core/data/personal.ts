@@ -1,23 +1,22 @@
 import { templates, withSlots } from "@/modules/daily/schedule";
 import { withMentions, withTaskMentions } from "./mentions";
-import { and, count, desc, eq, isNotNull } from "drizzle-orm";
+import { count, desc, eq } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { dailyMemos, dailyReviews, dailyTasks, dailyTimeEntries } from "@/modules/daily/schema";
 import { withImages, publishedFiles } from "@/modules/daily/images";
-import { folders } from "@/modules/notes/schema";
+import { folders, entries as notes } from "@/modules/notes/schema";
 import { libraryCount } from "@/modules/library/api";
 import { transactions } from "@/modules/finance/schema";
 
-const archivedNotes = (userId: number) => and(eq(dailyMemos.userId, userId), isNotNull(dailyMemos.folderId));
 
 export function personalCounts(userId: number) {
-  const rows = (table: typeof dailyMemos | typeof dailyTasks | typeof dailyReviews | typeof transactions | typeof folders) =>
+  const rows = (table: typeof dailyMemos | typeof dailyTasks | typeof dailyReviews | typeof transactions | typeof folders | typeof notes) =>
     db.select({ n: count() }).from(table).where(eq(table.userId, userId)).get()!.n;
   return {
     tasks: rows(dailyTasks),
     reviews: rows(dailyReviews),
     moments: rows(dailyMemos),
-    notes: db.select({ n: count() }).from(dailyMemos).where(archivedNotes(userId)).get()!.n,
+    notes: rows(notes),
     folders: rows(folders),
     finance: rows(transactions),
     library: libraryCount(userId),
@@ -28,15 +27,12 @@ export function personalCounts(userId: number) {
 export function personalExport(userId: number, resource: "moments" | "daily" | "notes") {
   const meta = { version: 1, module: resource, exportedAt: new Date().toISOString() };
   if (resource === "moments" || resource === "notes") {
-    const moments = db
-      .select()
-      .from(dailyMemos)
-      .where(resource === "notes" ? archivedNotes(userId) : eq(dailyMemos.userId, userId))
-      .orderBy(desc(dailyMemos.date), desc(dailyMemos.minute), desc(dailyMemos.id))
-      .all();
+    const table = resource === "notes" ? notes : dailyMemos;
+    const moments = db.select().from(table).where(eq(table.userId, userId))
+      .orderBy(desc(table.date), desc(table.minute), desc(table.id)).all();
     const paths = new Map(publishedFiles(db.$client, userId).map((f) => [f.id, f]));
     const directories = db.select().from(folders).where(eq(folders.userId, userId)).all();
-    const entries = withMentions(db.$client, userId, withImages(userId, moments, true), true).map(m => ({
+    const entries = withMentions(db.$client, userId, withImages(userId, moments, true, resource === "notes"), true, resource === "notes" ? "note" : "memo").map(m => ({
       ...m,
       images: m.images.map(image => {
         const file = paths.get(image.id)!;
@@ -44,8 +40,8 @@ export function personalExport(userId: number, resource: "moments" | "daily" | "
       }),
     }));
     return resource === "notes"
-      ? { ...meta, folders: directories, notes: entries }
-      : { ...meta, version: 4, folders: directories, moments: entries };
+      ? { ...meta, version: 2, folders: directories, notes: entries }
+      : { ...meta, version: 5, moments: entries };
   }
   return db.transaction((tx) => ({
     ...meta,

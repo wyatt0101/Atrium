@@ -298,7 +298,7 @@ function Recap({ summary, finance, day }: { summary: Summary; finance?: Finance;
       tint: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
       body: (
         <Link className="hover:text-primary" href={dayHref(date)}>
-          {t.title}
+          {t.title}{t.remark && " · " + t.remark}
           {t.slots.length > 1 && <span className="ml-2 text-xs text-muted">{t.slots.length} 段 · {t.slots.reduce((sum, s) => sum + s.durationMin, 0)} 分</span>}
         </Link>
       ),
@@ -480,7 +480,7 @@ function Agenda({ uid, day, summary }: { uid: number; day: string; summary: Summ
                 href={dayHref(day)}
                 className="flex min-w-0 flex-1 items-center justify-between gap-2 py-2 text-sm hover:text-primary"
               >
-                <span className="truncate">{t.title}</span>
+                <span className="truncate">{t.title}{t.remark && " · " + t.remark}</span>
                 <span className="shrink-0 text-xs text-muted tabular-nums">
                   {t.plannedDate !== day
                     ? "顺延"

@@ -1,3 +1,4 @@
+import { splitNotes, needsSplit } from "../modules/notes/migration";
 import Database from "better-sqlite3";
 import { chmodSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -19,7 +20,7 @@ async function migrate() {
       sort_order: "INTEGER NOT NULL DEFAULT 0",
     };
     const missing = Object.entries(fields).filter(([name]) => !columns.includes(name));
-    if (!missing.length && db.pragma("table_info(notes_folders)", {simple: true}) !== undefined) return;
+    if (!missing.length && db.pragma("table_info(notes_folders)", {simple: true}) !== undefined && !needsSplit(db)) return;
     const backup = path + ".before-notes-" + Date.now() + ".db";
     await db.backup(backup);
     chmodSync(backup, 0o600);
@@ -37,7 +38,8 @@ async function migrate() {
         name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
       for (const [name, type] of missing) db.exec(`ALTER TABLE daily_memos ADD COLUMN ${name} ${type}`);
-    })();
+      splitNotes(db);
+    }).immediate();
     console.log("Notes 升级完成");
   } finally {
     db.close();

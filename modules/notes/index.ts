@@ -1,3 +1,5 @@
+import { MentionError } from "@/core/data/mentions";
+import { ImageError } from "../daily/images";
 import { NotebookText } from "lucide-react";
 import { defineModule } from "@/core/module-types";
 import { directories, manage, recentFolders, searchNotes, NotesError } from "./data";
@@ -7,7 +9,7 @@ export default defineModule({
   id: "notes",
   name: "Notes",
   icon: NotebookText,
-  description: "按目录整理和阅读 Moments 笔记",
+  description: "写作、整理和阅读学习笔记",
   Page,
   api: {
     GET(req, { user }) {
@@ -20,7 +22,7 @@ export default defineModule({
       try {
         return Response.json(manage(user.id, body));
       } catch (error) {
-        if (error instanceof NotesError) return Response.json({error:error.message}, {status:400});
+        if (error instanceof NotesError || error instanceof MentionError || error instanceof ImageError) return Response.json({error:error.message}, {status:400});
         throw error;
       }
     },

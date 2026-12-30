@@ -1,26 +1,29 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Pencil } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Pencil } from "lucide-react";
 import type { ModulePageContext } from "@/core/module-types";
-import { listMemos } from "../daily/data";
+import { NoteEditor } from "./editor";
 import { formatMinutes } from "../daily/date";
 import { MemoMarkdown } from "../daily/client/memo-markdown";
 import { MemoGallery } from "../daily/client/memo-gallery";
-import { directories, noteIndex } from "./data";
+import { directories, noteIndex, readNote } from "./data";
 import { pathName } from "./model";
 import { Tree } from "./tree";
 
 const action = "inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-primary transition hover:bg-primary/10 active:scale-95";
 
 export function Page({ user, slug }: ModulePageContext) {
-  if (slug.length > 1) notFound();
+  if (slug.length > 2 || (slug.length === 2 && slug[1] !== "edit")) notFound();
   const folders = directories(user.id);
   const notes = noteIndex(user.id);
   const note = notes.find(n => String(n.id) === slug[0]);
-  const memo = note && listMemos(user.id, { id: note.id })[0];
+  const memo = note && readNote(user.id, note.id);
+  const folderPath = pathName(folders, note?.folderId ?? null);
+  if (slug[0] === "new" || (memo && slug[1] === "edit"))
+    return <NoteEditor key={memo?.id ?? "new"} note={memo} folderPath={folderPath}/>;
   const siblings = notes.filter(n => n.folderId === note?.folderId);
   const position = siblings.findIndex(n => n.id === note?.id);
-  const source = "/m/daily/memos?moment=" + note?.id;
+  const source = "/m/notes/" + note?.id;
   const recent = [...notes].sort((a,b) => b.updatedAt - a.updatedAt).slice(0,5);
   return (
     <div className="notes-workspace mx-auto grid max-w-7xl items-start gap-5 lg:grid-cols-[minmax(18rem,32%)_minmax(0,1fr)]">
@@ -31,13 +34,12 @@ export function Page({ user, slug }: ModulePageContext) {
         <article className="min-w-0 rounded-3xl border border-border/70 bg-surface px-5 py-6 shadow-card sm:p-9 xl:p-12">
           <div className="mx-auto max-w-[42rem]">
             <Link className={action + " -ml-3 mb-3 lg:hidden"} href="/m/notes"><ArrowLeft size={16}/>目录</Link>
-            <div className="text-sm leading-relaxed text-primary wrap-anywhere">{memo.folderPath}</div>
+            <div className="text-sm leading-relaxed text-primary wrap-anywhere">{folderPath}</div>
             <h1 className="mt-3 text-2xl leading-snug font-semibold tracking-tight wrap-anywhere sm:text-3xl">{memo.title}</h1>
             <div className="mt-4 mb-7 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-5">
               <span className="text-xs text-muted">{memo.date} · {formatMinutes(memo.minute)} · {Array.from(memo.content.replace(/\s/g,"")).length} 字</span>
               <div className="flex gap-1">
-                <Link href={source} className={action}><ArrowUpRight size={16}/>原文</Link>
-                <Link href={source + "&edit=1"} className={action + " bg-primary/8"}><Pencil size={14}/>编辑</Link>
+                <Link href={source + "/edit"} className={action + " bg-primary/8"}><Pencil size={14}/>编辑</Link>
               </div>
             </div>
             <MemoMarkdown content={memo.content} mentions={memo.mentions} className="text-base leading-[1.95]"/>
@@ -58,7 +60,7 @@ export function Page({ user, slug }: ModulePageContext) {
         <section className={`min-w-0 rounded-3xl border border-border/70 bg-surface p-6 shadow-card sm:p-9 ${!slug.length && !notes.length ? "hidden lg:block" : ""}`}>
           <div className="notes-heading mb-6 flex items-center gap-3">
             <span className="rounded-2xl bg-primary/10 p-3 text-primary"><BookOpen size={24}/></span>
-            <h2 className="text-xl font-semibold">{slug.length ? "这篇笔记已移出或不存在" : notes.length ? "最近更新" : "从一条 Moment 开始"}</h2>
+            <h2 className="text-xl font-semibold">{slug.length ? "这篇笔记已移出或不存在" : notes.length ? "最近更新" : "写下第一篇笔记"}</h2>
           </div>
           {recent.map(n => <Link key={n.id} href={`/m/notes/${n.id}`} className="group flex items-center justify-between gap-4 border-t border-border py-4">
             <div className="min-w-0">
@@ -67,7 +69,7 @@ export function Page({ user, slug }: ModulePageContext) {
             </div>
             <ArrowRight size={16} className="shrink-0 text-muted transition group-hover:translate-x-1 group-hover:text-primary"/>
           </Link>)}
-          {!notes.length && <p className="mb-5 text-sm leading-7 text-muted">在 Moments 中选择「归档」，选好目录并写下标题。保存后，就可以在这里按章节阅读。</p>}
+          {!notes.length && <p className="mb-5 text-sm leading-7 text-muted">点击「新建笔记」，选择或创建目录，按章节整理学习内容。</p>}
 
         </section>
       )}

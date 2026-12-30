@@ -313,8 +313,8 @@ export function MonthCalendar({
   return (
     <MotionConfig reducedMotion="user">
       <TaskEditor onRename={async ({ id, date }, request) => {
-        const { title, mentions } = await save(request);
-        const rename = (list: CalendarTask[]) => list.map((t) => t.id === id ? { ...t, title, mentions } : t);
+        const { title, mentions, remark } = await save(request);
+        const rename = (list: CalendarTask[]) => list.map((t) => t.id === id ? { ...t, title, mentions, remark } : t);
         if (date) editDay(date, rename);
         else setPool(rename);
       }}>
@@ -619,7 +619,7 @@ function TaskRow({ largeOnly, task, from, hidden, onToggle }: { largeOnly: boole
       >
         <Check className={cn("size-2.5 motion-safe:transition-transform motion-safe:duration-150", !done && "scale-0")} strokeWidth={3.5} />
       </button>
-      <span className={cn("truncate motion-safe:transition-colors", done && "text-muted line-through")}><TaskTitle task={task} /></span>
+      <span className={cn("truncate motion-safe:transition-colors", done && "text-muted line-through")}><TaskTitle task={task} hideOccurrence /></span>
       <EditTaskButton task={task} date={from} className="ml-auto size-5 pointer-fine:opacity-0 group-hover/task:opacity-100 focus-visible:opacity-100" />
     </li>
   );
@@ -948,7 +948,7 @@ function PoolItem({ index, task, hidden, onComplete, onDelete }: { index: number
         onClick={onComplete}
         className="flex size-4 shrink-0 items-center justify-center rounded-full border-2 border-border transition hover:border-success hover:bg-success/10"
       />
-      <span className="min-w-0 flex-1 truncate"><TaskTitle task={task} /></span>
+      <span className="min-w-0 flex-1 truncate"><TaskTitle task={task} hideOccurrence /></span>
       <EditTaskButton task={task} className="size-8 sm:size-5 pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100" />
       <DeleteAction
         aria-label="删除"

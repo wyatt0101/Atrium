@@ -29,6 +29,7 @@ export const dailyTasks = sqliteTable("daily_tasks", {
   status: text("status", { enum: ["todo", "done"] })
     .notNull()
     .default("todo"),
+  remark: text("remark"),
   quickId: integer("quick_id").references(() => quickTasks.id, { onDelete: "set null" }),
   plannedDate: text("planned_date"), // YYYY-MM-DD
   /** 在时刻表上的开始时间：当天 00:00 起的分钟数；null 表示还没排进时刻表 */
@@ -40,7 +41,7 @@ export const dailyTasks = sqliteTable("daily_tasks", {
   createdAt: timestamp("created_at")
     .notNull()
     .$defaultFn(() => new Date()),
-}, t => [uniqueIndex("daily_quick_day").on(t.userId, t.quickId, t.plannedDate)]);
+}, t => [index("daily_quick_day").on(t.userId, t.quickId, t.plannedDate)]);
 
 export const taskSlots = sqliteTable("daily_task_slots", {
   id: integer("id").primaryKey({ autoIncrement: true }),

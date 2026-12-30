@@ -144,6 +144,7 @@ const PATCH: ModuleApiHandler = async (req, { slug, user }) => {
     case "tasks": {
       // body 可包含：title、plannedDate（null=放回任务池）、status
       const patch: TaskPatch = {};
+      if ("remark" in body) patch.remark = body.remark;
       if ("title" in body) {
         const title = text(body.title);
         if (!title) return bad("title 不能为空");

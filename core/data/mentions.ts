@@ -30,7 +30,11 @@ CREATE TABLE IF NOT EXISTS library_quick_mentions(
 );
 CREATE INDEX IF NOT EXISTS library_quick_mentions_item ON library_quick_mentions(user_id,item_id,quick_id);
 `;
+export const noteMentionsSchema = mentionsSchema
+  .replaceAll("library_mentions", "notes_mentions")
+  .replaceAll("memo_id", "note_id");
 const sources = {
+  note: { table: "notes_mentions", schema: noteMentionsSchema },
   memo: { table: "library_mentions", schema: mentionsSchema },
   task: { table: "library_task_mentions", schema: taskMentionsSchema },
   quick: { table: "library_quick_mentions", schema: quickMentionsSchema },

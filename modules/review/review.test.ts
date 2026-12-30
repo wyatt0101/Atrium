@@ -31,11 +31,13 @@ test("个人回顾按账号隔离、分段计时、按日去重、作品归期�
     CREATE TABLE daily_task_slots(task_id,scheduled_start,duration_min,done);
     INSERT INTO daily_task_slots VALUES (1,570,50,1),(1,730,30,1),(2,900,15,1),(2,940,60,0);
     CREATE TABLE daily_memos(id,user_id,date,moods,folder_id,favorite);
-    INSERT INTO daily_memos VALUES (1,1,'2026-12-01','["happy","calm"]',2,1),(2,2,'2026-12-02','[]',null,0);
+    INSERT INTO daily_memos VALUES (1,1,'2026-12-01','["happy","calm"]',null,1),(2,2,'2026-12-02','[]',null,0);
     CREATE TABLE daily_memo_images(id,user_id,memo_id,deleted_at,position);
     INSERT INTO daily_memo_images VALUES ('A',1,1,null,0),('B',1,1,10,1),('C',2,2,null,0);
     ALTER TABLE daily_memo_images ADD COLUMN path TEXT;
     ALTER TABLE daily_memo_images ADD COLUMN created_at INTEGER;
+    CREATE TABLE notes_entries(user_id,date,folder_id,content);
+    INSERT INTO notes_entries VALUES(1,'2026-12-01',2,'笔记正文');
     CREATE TABLE notes_folders(id,user_id,name,parent_id,sort_order,created_at,updated_at);
     INSERT INTO notes_folders VALUES(1,1,'经济',null,0,0,0),(2,1,'基础',1,0,0,0);
     CREATE TABLE library_items(id,user_id,title,kind,status,finished,created_at,cover);
@@ -44,6 +46,7 @@ test("个人回顾按账号隔离、分段计时、按日去重、作品归期�
     ALTER TABLE daily_memos ADD COLUMN created_at INTEGER DEFAULT 0;
     ALTER TABLE daily_memos ADD COLUMN title TEXT;
     ALTER TABLE daily_memos ADD COLUMN content TEXT;
+    ALTER TABLE daily_tasks ADD COLUMN remark TEXT;
     ALTER TABLE daily_tasks ADD COLUMN title TEXT DEFAULT '读书';
     ALTER TABLE daily_quick_tasks ADD COLUMN finished_at INTEGER;
     ALTER TABLE library_items ADD COLUMN rating INTEGER;
@@ -63,6 +66,7 @@ test("个人回顾按账号隔离、分段计时、按日去重、作品归期�
   assert.equal(r.moodCount,1);
   assert.equal(r.groups[0].count,1);
   assert.equal(r.moods.length,2);
+  assert.equal(r.noteWords,4);
   assert.deepEqual(r.notes,[{name:"经济",count:1}]);
   assert.deepEqual(r.photos.map(p=>p.id),["A"]);
   assert.deepEqual(r.works.map(w=>w.id),["a"]);

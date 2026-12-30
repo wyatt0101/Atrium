@@ -15,7 +15,9 @@ async function migrate() {
       throw new Error("找不到 daily_tasks，请核对数据库路径");
     }
     const quickFields = db.pragma("table_info(daily_quick_tasks)") as { name: string }[];
-    if (fields.some(c => c.name === "quick_id") &&
+    const indexes = db.pragma("index_list(daily_tasks)") as { name:string; unique:number }[];
+    if (fields.some(c => c.name === "quick_id") && fields.some(c => c.name === "remark") &&
+        indexes.some(i => i.name === "daily_quick_day" && !i.unique) &&
         ["duration_min", "finished_at", "sort_order"].every(name => quickFields.some(c => c.name === name)) &&
         db.pragma("table_info(daily_task_slots)", { simple: true }) !== undefined) return;
     const backup = path + ".before-slots-" + Date.now() + ".db";

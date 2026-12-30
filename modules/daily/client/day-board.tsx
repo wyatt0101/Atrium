@@ -96,21 +96,23 @@ export function DayBoard({
   }, [notice]);
 
   async function change(input: SlotAction) {
-    if (saving) return;
+    if (saving) return false;
     setSaving(true);
     setNotice(undefined);
     try {
-      const { slot, existed } = await callApi<{ slot?: TaskSlot; existed?: boolean }>("/slots", "POST", { ...input, date }, { inlineError: true });
+      const { slot } = await callApi<{ slot?: TaskSlot }>("/slots", "POST", { ...input, date }, { inlineError: true });
       if (input.action === "plan") {
-        setNotice({ text: existed ? "当天已有此任务" : "已添加到当天的待安排列表" });
+        setNotice({ text: "已添加到当天的待安排列表" });
       } else if (input.action === "auto" && slot) {
         const end = slot.scheduledStart + slot.durationMin;
         setNotice({ text: `已安排 ${formatMinutes(slot.scheduledStart)} – ${end === DAY_MINUTES ? "24:00" : formatMinutes(end)} · ${slot.durationMin} 分钟`, slot });
         innerRef.current?.parentElement?.scrollTo({ top: Math.max(0, slot.scheduledStart * PX_PER_MIN - 80), behavior: "smooth" });
       }
+      return true;
     } catch (e) {
       setNotice({ text: e instanceof Error ? e.message : "安排失败，请重试" });
       setTasks(serverTasks);
+      return false;
     } finally {
       setSaving(false);
       router.refresh();
@@ -234,7 +236,7 @@ export function DayBoard({
 
   // ── 分组 ──
   const onTimeline = tasks.filter(t => t.plannedDate === date).flatMap(t => t.slots.map((s, i) => ({
-    ...s, title: t.title, mentions: t.mentions, position: i + 1, count: t.slots.length,
+    ...s, title: t.title, remark: t.remark, mentions: t.mentions, position: i + 1, count: t.slots.length,
   })));
   const scheduledIds = new Set(onTimeline.map(s => s.taskId));
   function modify(slotId: number, action: "remove" | "toggle" | "edit", durationMin?: number) {
@@ -342,7 +344,7 @@ function Stat({ label, value, progress }: { label: string; value: string; progre
 
 type TileActions = {
   defaultMinutes: (task: Task) => number;
-  change: (input: SlotAction) => Promise<void>;
+  change: (input: SlotAction) => Promise<boolean>;
   saving: boolean;
   toggle: (t: Task) => void;
   tomorrow: (t: Task) => void;
@@ -582,7 +584,7 @@ function TileView({ task, date, actions, overlay, minutes }: { task: Task; minut
             title="删除"
             aria-label="删除"
             heading="删除任务？"
-            subject={task.title}
+            subject={task.remark ? task.title + " · " + task.remark : task.title}
             description={onTimeline ? "时刻表中的安排也会移除，删除后无法恢复。" : undefined}
             onDelete={() => actions.remove(task)}
             className={cn(tileButton, "hover:text-danger")}

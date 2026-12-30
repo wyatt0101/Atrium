@@ -90,14 +90,17 @@ export function Feelings({ series, days, week = false }: {
               aria-label={description} title={description} aria-haspopup="dialog"
               style={{gridColumnStart:i ? undefined : weekday(date)+1,
                 backgroundColor:color ? `color-mix(in srgb,${moodColors[color]} 17%,var(--surface))` : undefined}}
-              className={cn("flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl bg-surface-2 transition enabled:hover:-translate-y-0.5 enabled:active:scale-95 disabled:opacity-55", !match && "opacity-30")}>
-              <span className="flex items-center gap-0.5 text-[11px]">{Number(date.slice(-2))}
-                {tags.length>3 && <span className="text-[9px] text-primary">+{tags.length-3}</span>}
+              className={cn("flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-xl bg-surface-2 px-0 py-1 transition enabled:hover:-translate-y-0.5 enabled:active:scale-95 disabled:opacity-55", !match && "opacity-30")}>
+              <span className="text-[11px] tabular-nums">{Number(date.slice(-2))}</span>
+              <span aria-hidden="true" className="flex w-full min-w-0 items-center justify-center text-[clamp(12px,4cqw,15px)] leading-none">
+                {(active && match ? [active, ...tags.filter(tag => tag !== active)] : tags).slice(0,3).map((k,j) =>
+                  <span key={k} className={cn("text-center", j===1 && "hidden @min-[280px]:inline", j===2 && "hidden @min-[450px]:inline")}>{moods[k][0]}</span>)}
               </span>
-              <span aria-hidden="true" className={cn("flex flex-wrap justify-center leading-none",
-                tags.length>=3 ? "max-w-8 text-[13px] @min-[380px]:max-w-none @min-[380px]:text-sm" : "text-[15px] @min-[380px]:text-lg")}>
-                {tags.slice(0,3).map(k=><span key={k}>{moods[k][0]}</span>)}
-              </span>
+              {tags.length > 1 && <span aria-hidden="true" className="text-[10px] leading-none font-medium text-primary">
+                <span className="@min-[280px]:hidden">+{tags.length-1}</span>
+                {tags.length>2 && <span className="hidden @min-[280px]:inline @min-[450px]:hidden">+{tags.length-2}</span>}
+                {tags.length>3 && <span className="hidden @min-[450px]:inline">+{tags.length-3}</span>}
+              </span>}
             </button>;
           })}
         </div>

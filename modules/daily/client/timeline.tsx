@@ -70,18 +70,21 @@ export function Timeline(props: Props) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [nowMin, setNowMin] = useState<number | null>(null);
 
-  // 当前时间红线（只在今天显示），每 30 秒更新
+  // 当前时间红线（只在今天显示），在整分钟更新，回到页面时校准
   useEffect(() => {
     if (!isToday) return;
+    let timer: ReturnType<typeof setTimeout>;
     const tick = () => {
+      clearTimeout(timer);
       const d = new Date();
       setNowMin(d.getHours() * 60 + d.getMinutes());
+      timer = setTimeout(tick, 60000 - d.getTime() % 60000);
     };
-    const first = setTimeout(tick, 0);
-    const id = setInterval(tick, 30_000);
+    timer = setTimeout(tick, 0);
+    document.addEventListener("visibilitychange", tick);
     return () => {
-      clearTimeout(first);
-      clearInterval(id);
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", tick);
     };
   }, [isToday]);
 
@@ -127,7 +130,7 @@ export function Timeline(props: Props) {
         {/* 小时刻度 */}
         {Array.from({ length: 24 }, (_, h) => (
           <div key={h} className="absolute inset-x-0 flex" style={{ top: h * 60 * PX_PER_MIN }}>
-            <span className="w-12 -translate-y-2 pr-2 text-right text-[11px] text-muted tabular-nums">{h === 0 ? "" : `${h}:00`}</span>
+            <span className="w-12 -translate-y-1/2 pr-2 text-right text-[11px] text-muted tabular-nums">{h === 0 ? "" : `${h}:00`}</span>
             <div className="flex-1 border-t border-border/60" />
           </div>
         ))}
@@ -163,8 +166,8 @@ export function Timeline(props: Props) {
         <MemoMarkers memos={memos} pxPerMin={PX_PER_MIN} />
 
         {/* 现在 */}
-        {nowMin !== null && (
-          <div className="pointer-events-none absolute right-0 left-12 z-10 flex items-center" style={{ top: nowMin * PX_PER_MIN }}>
+        {isToday && nowMin !== null && (
+          <div className="pointer-events-none absolute right-0 left-12 z-10 flex h-0 items-center" style={{ top: nowMin * PX_PER_MIN }}>
             <span className="-ml-1 size-2.5 rounded-full bg-danger shadow-[0_0_0_4px] shadow-danger/20" />
             <div className="h-0.5 flex-1 bg-danger/80" />
           </div>
@@ -216,7 +219,7 @@ function Block({
     <motion.div
       ref={setNodeRef}
       data-slot={task.id}
-      title={`${task.title} · ${formatMinutes(start)} – ${start + task.durationMin === DAY_MINUTES ? "24:00" : formatMinutes(start + task.durationMin)}`}
+      title={`${task.title}${task.remark ? " · " + task.remark : ""} · ${formatMinutes(start)} – ${start + task.durationMin === DAY_MINUTES ? "24:00" : formatMinutes(start + task.durationMin)}`}
       {...listeners}
       {...attributes}
       initial={{ opacity: 0, scale: 0.9 }}

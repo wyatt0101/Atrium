@@ -96,11 +96,11 @@ export async function Page({ user, slug, searchParams }: ModulePageContext) {
     <div className={pair}>
       <Section number="04" name="书影音" href="/m/library"><Library works={r.works}/></Section>
       <Section number="05" name="学习笔记" href="/m/notes">
-        <Panel title="目录分布" meta={notes+" 篇"}>
+        <Panel title="目录分布" meta={notes+" 篇 · "+r.noteWords+" 字"}>
           {notes ? <div className="space-y-4">{r.notes.map((g,i) => <div key={i}>
             <div className="mb-2 flex gap-3 text-sm"><span className="mr-auto truncate">{g.name}</span><b>{g.count} 篇</b></div>
             <div className="h-2 rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary" style={{width:g.count/notes*100+"%"}}/></div>
-          </div>)}</div> : <p className={caption}>本期还没有归入目录的笔记</p>}
+          </div>)}</div> : <p className={caption}>本期还没有笔记</p>}
         </Panel>
       </Section>
     </div>

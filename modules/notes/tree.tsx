@@ -1,7 +1,7 @@
 "use client";
 
 import { DndContext, MouseSensor, TouchSensor, closestCenter, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { BookOpen, ChevronRight, Ellipsis, FileText, FolderClosed, FolderOpen, FolderPlus, GripVertical, MoveRight, Pencil, Search, Trash2, X } from "lucide-react";
+import { BookOpen, ChevronRight, Ellipsis, FileText, FolderClosed, FolderOpen, FolderPlus, GripVertical, MoveRight, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -173,11 +173,14 @@ export function Tree({ folders, notes, active, uid }: Props) {
     <section className="notes-tree rounded-3xl border border-border/70 bg-surface p-4 shadow-card">
       <div className="directory-heading flex items-center justify-between">
         <Link href="/m/notes" className="module-title text-xl font-semibold tracking-tight">Notes</Link>
-        <button className={btn + " bg-primary/8 text-primary"} onClick={() => setModal({ mode: "create" })}>
+        <button className={btn} onClick={() => setModal({ mode: "create" })}>
           <FolderPlus size={16}/>新建目录
         </button>
       </div>
-      <div className="relative mt-4">
+      <Link href="/m/notes/new" className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition hover:brightness-105 active:scale-[0.98]">
+        <Plus size={18} aria-hidden="true"/>新建笔记
+      </Link>
+      <div className="relative mt-3">
         <Search size={16} className="absolute top-3.5 left-3 text-muted"/>
         <input placeholder="搜索标题或正文" value={query} onChange={e => {setQuery(e.target.value); setSearchError("");}}
           className="h-11 w-full rounded-xl bg-surface-2 px-9 text-base outline-none focus:ring-2 focus:ring-primary/20 lg:text-sm"/>
@@ -194,7 +197,7 @@ export function Tree({ folders, notes, active, uid }: Props) {
             <p className="mt-1 truncate text-xs text-muted">{pathName(folders,n.folderId)}</p>
           </Link>)) :
           <DndContext id="notes-tree" sensors={sensors} collisionDetection={closestCenter} onDragEnd={sort}>{branch(null)}</DndContext>}
-        {!notes.length && !q && <p className="rounded-xl bg-background p-4 text-sm leading-6 text-muted">在 Moments 里点击「归档」，选择目录并填写笔记标题。</p>}
+        {!notes.length && !q && <p className="rounded-xl bg-background p-4 text-sm leading-6 text-muted">新建笔记时可以直接创建目录。</p>}
       </div>
 
       {modal?.mode === "menu" && item && <Panel title="管理" close={close}>
@@ -204,13 +207,13 @@ export function Tree({ folders, notes, active, uid }: Props) {
           <button className={menuClass} onClick={() => setModal({ mode: "rename", item })}><Pencil size={16}/>重命名</button>
         </>}
         <button className={menuClass} onClick={() => setModal({ mode: "move", item })}><MoveRight size={16}/>移动到…</button>
-        <DeleteAction className={menuClass + " text-danger"} heading={folder ? "删除目录及其子目录？" : "从 Notes 移出？"}
-          confirmLabel={folder ? "确认删除" : "确认移出"}
-          subject={label(item)} description={folder ? "目录及其子目录将被删除。所有原文、标题和图片仍保留在 Moments。" : "保留 Moment 的标题、正文和图片，可随时重新归档。"}
+        <DeleteAction className={menuClass + " text-danger"} heading={folder ? "删除目录？" : "删除这篇笔记？"}
+          confirmLabel="确认删除"
+          subject={label(item)} description={folder ? "仅能删除空目录。" : "正文和图片将一起移除，无法在应用内恢复。"}
           onDelete={() => folder ? apply({ action: "remove", id: folder.id },
             trail(folders, active?.folderId ?? null).some(f => f.id === folder.id))
-            : apply({ action: "move", kind: "note", id: item.id, parentId: null }, active?.id === item.id)}>
-          <Trash2 size={16}/>{folder ? "删除目录" : "移出笔记"}
+            : apply({ action: "deleteNote", id: item.id }, active?.id === item.id)}>
+          <Trash2 size={16}/>{folder ? "删除目录" : "删除笔记"}
         </DeleteAction>
       </Panel>}
       {(modal?.mode === "create" || modal?.mode === "rename") &&

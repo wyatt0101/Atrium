@@ -1,3 +1,4 @@
+import { noteImages } from "../notes/schema";
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { open, rename, writeFile } from "node:fs/promises";
@@ -199,6 +200,12 @@ export async function imageApi(req: Request, uid: number, slug: string[]) {
     .from(images)
     .where(and(eq(images.id, slug[1]), eq(images.userId, uid)))
     .get();
+  if (!row && req.method === "GET" && slug.length === 3 &&
+      db.$client.prepare("SELECT 1 FROM sqlite_schema WHERE name='notes_images'").get()) {
+    const note = db.select().from(noteImages)
+      .where(and(eq(noteImages.id, slug[1]), eq(noteImages.userId, uid))).get();
+    if (note) return serve(note, slug[2]);
+  }
   if (!row) throw missing();
   if (req.method === "PUT" && slug.length === 2) return append(req, row);
   if (req.method === "GET" && slug.length === 3) return serve(row, slug[2]);

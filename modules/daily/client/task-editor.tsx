@@ -24,7 +24,7 @@ export function EditTaskButton({ task, date, className }: {
       onTouchStart={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
-        edit({ id: task.id, title: task.title, mentions: task.mentions, date });
+        edit({ ...task, date });
       }}
       className={cn("grid shrink-0 place-items-center rounded-lg text-muted transition hover:bg-primary/10 hover:text-primary", className)}
     >
@@ -48,19 +48,26 @@ export function TaskEditor({ children, onRename }: {
     if (!target) return;
     const el = dialog.current!;
     el.showModal();
-    el.querySelector("input")?.select();
+    if (target.quickId != null) {
+      const remark = el.querySelector<HTMLInputElement>('[name="remark"]')!;
+      remark.focus();
+      remark.setSelectionRange(remark.value.length, remark.value.length);
+    } else {
+      el.querySelector("input")?.select();
+    }
     return () => {
       el.close();
       setTarget(null);
     };
   }, [target]);
 
-  async function save(title: string) {
+  async function save(title: string, remark?: string) {
     if (!target || !title || busy) return;
     setBusy(true);
     setError("");
     try {
-      const request = callApi<LinkedTitle>(`/tasks/${target.id}`, "PATCH", { title, mentions: draft.links }, { inlineError: true });
+      const patch = target.quickId != null ? { remark } : { title, remark, mentions: draft.links };
+      const request = callApi<LinkedTitle>(`/tasks/${target.id}`, "PATCH", patch, { inlineError: true });
       if (onRename) await onRename(target, request);
       else {
         await request;
@@ -81,7 +88,7 @@ export function TaskEditor({ children, onRename }: {
         <dialog
           ref={dialog}
           className="m-auto w-[min(26rem,92vw)] rounded-3xl border border-border bg-surface p-5 text-foreground shadow-pop backdrop:bg-black/30 backdrop:backdrop-blur-sm"
-          aria-label="编辑任务"
+          aria-label={target.quickId != null ? "编辑本次备注" : "编辑任务"}
           onKeyDown={(e) => e.stopPropagation()}
           onCancel={(e) => {
             e.preventDefault();
@@ -90,9 +97,12 @@ export function TaskEditor({ children, onRename }: {
         >
           <form onSubmit={(e) => {
             e.preventDefault();
-            void save(String(new FormData(e.currentTarget).get("title")).trim());
+            const data = new FormData(e.currentTarget);
+            void save(data.get("title")?.toString().trim() ?? target.title, data.get("remark")?.toString());
           }}>
-            <label className="block font-semibold">
+            {target.quickId != null ? (
+              <h2 className="font-semibold wrap-anywhere">{target.title}</h2>
+            ) : <label className="block font-semibold">
               编辑任务
               <input
                 aria-label="任务名称"
@@ -102,11 +112,16 @@ export function TaskEditor({ children, onRename }: {
                 {...draft.input}
                 className="mt-4 block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-base font-normal outline-none focus:border-primary focus:ring-4 focus:ring-primary/10"
               />
-            </label>
-            {draft.picker.panel}
+            </label>}
+            {target.quickId == null && draft.picker.panel}
+            {(target.quickId != null || target.remark) && <label className="mt-4 block text-sm text-muted">
+              本次备注
+              <input name="remark" defaultValue={target.remark ?? ""} maxLength={120} disabled={busy}
+                className="mt-2 block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-base text-foreground outline-none focus:border-primary" />
+            </label>}
             {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
             <div className="mt-5 flex justify-end gap-2">
-              <div className="mr-auto">{draft.picker.button}</div>
+              {target.quickId == null && <div className="mr-auto">{draft.picker.button}</div>}
               <Button type="button" variant="ghost" disabled={busy} onClick={() => setTarget(null)}>取消</Button>
               <Button type="submit" disabled={busy}>{busy ? "保存中…" : "保存"}</Button>
             </div>

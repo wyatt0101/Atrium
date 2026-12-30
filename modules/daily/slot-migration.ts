@@ -17,7 +17,11 @@ export function migrateSlots(db: Database.Database) {
       db.exec("ALTER TABLE daily_quick_tasks ADD COLUMN sort_order INTEGER");
     if (!columns.some(c => c.name === "quick_id"))
       db.exec("ALTER TABLE daily_tasks ADD COLUMN quick_id INTEGER REFERENCES daily_quick_tasks(id) ON DELETE SET NULL");
-    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS daily_quick_day ON daily_tasks(user_id,quick_id,planned_date);
+    if (!columns.some(c => c.name === "remark"))
+      db.exec("ALTER TABLE daily_tasks ADD COLUMN remark TEXT");
+    // 一个模板在同一天可以生成多个独立任务，已有时间段仍属于原任务。
+    db.exec(`DROP INDEX IF EXISTS daily_quick_day;
+      CREATE INDEX daily_quick_day ON daily_tasks(user_id,quick_id,planned_date);
       CREATE TABLE IF NOT EXISTS daily_task_slots (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         task_id INTEGER NOT NULL REFERENCES daily_tasks(id) ON DELETE CASCADE,

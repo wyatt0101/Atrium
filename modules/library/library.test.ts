@@ -270,17 +270,18 @@ test("旧库升级、按账号读写、并发更新、完整 ZIP、替换和移�
     const renamed = await (await call("PATCH", path, { title: "沙丘一", updatedAt: book.updatedAt })).json();
     assert.equal(listDayTasks(1, day)[0].title, "阅读 @沙丘一");
     assert.equal(templates(1)[0].title, "阅读 @沙丘一");
-    await t.test("常用任务首次排期复制作品，追加时保留当天修改，删除模板不影响历史任务", async sub => {
+    await t.test("常用任务首次排期复制作品，编辑备注和追加时间段保留作品，删除模板不影响历史任务", async sub => {
       sub.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 27, 9, 0) });
       const { changeSlot } = await import("../daily/schedule");
       const auto = { action: "auto", date: "2026-12-27", quickId: quick.id };
       const generated = changeSlot(1, auto);
       const read = () => listDayTasks(1, auto.date).find(row => row.id === generated.taskId)!;
       assert.deepEqual(read().mentions, [{ ...link, title: "沙丘一" }]);
-      updateTask(1, generated.taskId, { title: "今天复习", mentions: [] });
-      changeSlot(1, auto);
-      assert.equal(read().title, "今天复习");
-      assert.deepEqual(read().mentions, []);
+      assert.throws(() => updateTask(1, generated.taskId, { title: "修改标题", mentions: [] }), /常用任务管理/);
+      updateTask(1, generated.taskId, { remark: "今天复习" });
+      changeSlot(1, { action:"auto", date:auto.date, taskId:generated.taskId });
+      assert.equal(read().remark, "今天复习");
+      assert.deepEqual(read().mentions, [{ ...link, title: "沙丘一" }]);
       assert.equal(read().slots.length, 2);
       const copy = manageTemplate(1, { ...draft, title: "读 @沙丘一", mentions: [{ ...link, title: "沙丘一", start: 2 }] });
       assert.ok(typeof copy !== "number");

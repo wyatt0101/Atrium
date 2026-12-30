@@ -279,7 +279,7 @@ async function Content() {
           ))}
         <Card className="space-y-3">
           <h2 className="flex items-center gap-2 font-semibold">
-            <Feather size={18} className="text-primary" /> Moments 图片
+            <Feather size={18} className="text-primary" /> Moments 和 Notes 图片
           </h2>
           {usage ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

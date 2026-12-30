@@ -1,3 +1,4 @@
+import { entries } from "../notes/schema";
 import { and, asc, between, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { dailyTasks as t, taskSlots as s, quickTasks as q, dailyMemos as m, dailyMemoImages as img } from "../daily/schema";
@@ -86,7 +87,7 @@ export function review(uid: number, range: Range) {
   }]));
   const groups = new Map<number | null, Group>();
   const tasks = db.select({ id: t.id, date: t.plannedDate, status: t.status, quick: q.id, title: q.title,
-    taskTitle: unit === "week" ? t.title : sql<string>`''`, slot: s.scheduledStart, length: s.durationMin }).from(t)
+    taskTitle: unit === "week" ? sql<string>`${t.title} || coalesce(' · ' || ${t.remark}, '')` : sql<string>`''`, slot: s.scheduledStart, length: s.durationMin }).from(t)
     .leftJoin(q, and(eq(t.quickId, q.id), eq(q.userId, uid)))
     .leftJoin(s, and(eq(s.taskId, t.id), eq(s.done, true)))
     .where(and(eq(t.userId, uid), between(t.plannedDate, start, end))).all();
@@ -111,13 +112,27 @@ export function review(uid: number, range: Range) {
     group.minutes += row.length;
     if (unit !== "year") day.slots.push({ start: row.slot, length: row.length, title: row.taskTitle, group: row.quick });
   }
-  const memos = db.select({ id:m.id, date:m.date, minute:m.minute, created:m.createdAt, moods:m.moods, folder:m.folderId,
+  const memos = db.select({ id:m.id, date:m.date, minute:m.minute, created:m.createdAt, moods:m.moods,
     preview: unit === "year" ? sql<string>`''` : sql<string>`substr(coalesce(nullif(${m.title},''),${m.content},''),1,120)`
   }).from(m)
     .where(and(eq(m.userId, uid), between(m.date, start, end))).all();
   const folders = directories(uid);
   const roots = new Map(folders.map(f => [f.id, trail(folders, f.id)[0]]));
   const notes = new Map<number, { name: string; count: number }>();
+  const written = db.select({date:entries.date, folder:entries.folderId, content:entries.content})
+    .from(entries).where(and(eq(entries.userId, uid), between(entries.date, start, end))).all();
+  let noteWords = 0;
+  for (const row of written) {
+    const day = activity.get(row.date)!;
+    day.count++;
+    day.notes++;
+    noteWords += Array.from(row.content.replace(/\s/g,"")).length;
+    const root = roots.get(row.folder);
+    if (!root) continue;
+    const note = notes.get(root.id) ?? { name: root.name, count: 0 };
+    note.count++;
+    notes.set(root.id, note);
+  }
   const bucket = (date: string) => unit === "year" ? date.slice(0,7) : date;
   const trend = new Map<string, number>();
   const moodSeries = new Map<Mood, Map<string, number>>();
@@ -129,13 +144,6 @@ export function review(uid: number, range: Range) {
     if (unit === "week" || (unit === "month" && tags.length)) {
       const minute = memo.minute ?? memo.created.getHours()*60 + memo.created.getMinutes();
       day.moments.push({id:memo.id,minute,moods:tags,preview:memo.preview});
-    }
-    const root = memo.folder && roots.get(memo.folder);
-    if (root) {
-      day.notes++;
-      const note = notes.get(root.id) ?? { name: root.name, count: 0 };
-      note.count++;
-      notes.set(root.id, note);
     }
     for (const mood of tags) {
       const series = moodSeries.get(mood) ?? new Map<string, number>();
@@ -168,7 +176,7 @@ export function review(uid: number, range: Range) {
     daily, active: daily.filter(d => d.count).length, labels, trend: Array.from(trend.values()),
     completed, planned: seen.size, minutes, groups: [...groups.values()].sort((a,b) => b.minutes-a.minutes || b.count-a.count),
     memos: memos.length, moodCount: memos.filter(memo => memo.moods.some(isMood)).length, moods, photos: photos(uid, range), works: dated,
-    notes: [...notes.values()].sort((a,b) => b.count-a.count), finance: summary,
+    noteWords, notes: [...notes.values()].sort((a,b) => b.count-a.count), finance: summary,
   };
 }
 export type Review = ReturnType<typeof review>;
