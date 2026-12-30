@@ -11,6 +11,16 @@
   --success: #346654;
   --danger: #aa3025;
   --accent: #ad641f;
+  /* 时间全景的色块与图例共用同一组柔和的纸面色。 */
+  --time-task-1: #79977c;
+  --time-task-2: #9e86a1;
+  --time-task-3: #6487a0;
+  --time-task-4: #c99954;
+  --time-task-5: #be7460;
+  --time-task-6: #52918d;
+  --time-task-7: #9d9e60;
+  --time-task-8: #b07689;
+  --time-other: #a4a6a7;
   --paper-nav: #f3efe7;
   --paper-type: Georgia, "Songti SC", STSong, "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif;
   --paper-rule: 1px solid var(--foreground);
