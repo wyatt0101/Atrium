@@ -42,18 +42,7 @@ function Albums({r}:{r:Review}) {
 }
 
 function Bookshelf({works}:Pick<Review,"works">) {
-  const sorted = [...works].sort((a,b)=>(b.rating??0)-(a.rating??0));
-  const best = sorted.filter(w=>w.rating !== null).slice(0,5);
   return <>
-    {best.length>0 && <Panel title="我的年度 Top 5">
-      <div className="grid grid-cols-3 gap-4 sm:grid-cols-5">
-        {best.map((item,i)=><Link key={item.id} className="min-w-0" href={"/m/library?item="+encodeURIComponent(item.id)}>
-          <Poster kind={item.kind} title={item.title} src={url(item)} className="w-full"/>
-          <p className="mt-2 truncate text-sm font-medium">{i+1}. {item.title}</p>
-          <span className="text-xs text-primary">★ {item.rating!/2}</span>
-        </Link>)}
-      </div>
-    </Panel>}
     {(["book","movie","tv"] as Kind[]).map(kind=>{
       const items = works.filter(w=>w.kind===kind);
       if (!items.length) return null;
@@ -142,16 +131,7 @@ export function Annual({r}:{r:Review}) {
         </Link>)}
       </div>}
     </Section>
-    <Section name="年度书影音" number="04" href="/m/library"><Bookshelf works={r.works}/></Section>
-    <Section name="知识地图" number="05" href="/m/notes">
-      {tiles.length ? <div className="relative h-60">{tiles.map(({left,top,width,height},i)=>
-        <div key={i} className="absolute p-0.5" style={{left:left+"%",top:top+"%",height:height+"%",width:width+"%"}}>
-          <div className="flex size-full flex-col items-center justify-center overflow-hidden rounded-xl" style={{background:`color-mix(in srgb,${colors[i%colors.length]} 20%,var(--surface))`}}>
-            <span className="max-w-full truncate px-2 font-medium">{r.notes[i].name}</span><span className="text-sm">{r.notes[i].count} 篇</span>
-          </div>
-        </div>)}</div> : <Card>今年还没有归档笔记</Card>}
-    </Section>
-    <Section name="年度财务" number="06" href="/m/finance">
+    <Section name="年度财务" number="04" href="/m/finance">
       {f ? <>
         <Card className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {[["收入",money(f.income)],["支出",money(f.expense)],["结余",money(f.income-f.expense)],["储蓄率",f.income?((f.income-f.expense)/f.income*100).toFixed(1)+"%":"—"]].map(([label,n])=>
@@ -174,6 +154,15 @@ export function Annual({r}:{r:Review}) {
           <Panel title="年度支出构成"><Expenses {...f}/></Panel>
         </div>
       </> : <Card>收支已隐藏</Card>}
+    </Section>
+    <Section name="年度书影音" number="05" href="/m/library"><Bookshelf works={r.works}/></Section>
+    <Section name="知识地图" number="06" href="/m/notes">
+      {tiles.length ? <div className="relative h-60">{tiles.map(({left,top,width,height},i)=>
+        <div key={i} className="absolute p-0.5" style={{left:left+"%",top:top+"%",height:height+"%",width:width+"%"}}>
+          <div className="flex size-full flex-col items-center justify-center overflow-hidden rounded-xl" style={{background:`color-mix(in srgb,${colors[i%colors.length]} 20%,var(--surface))`}}>
+            <span className="max-w-full truncate px-2 font-medium">{r.notes[i].name}</span><span className="text-sm">{r.notes[i].count} 篇</span>
+          </div>
+        </div>)}</div> : <Card>今年还没有归档笔记</Card>}
     </Section>
   </>;
 }

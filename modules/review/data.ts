@@ -144,7 +144,7 @@ export function review(uid: number, range: Range) {
       moodSeries.set(mood, series);
     }
   }
-  const works = hasLibrary(db.$client) ? db.select({ id: lib.id, title: lib.title, kind: lib.kind, cover: lib.cover, rating:lib.rating, finished: lib.finished })
+  const works = hasLibrary(db.$client) ? db.select({ id: lib.id, title: lib.title, kind: lib.kind, cover: lib.cover, finished: lib.finished })
     .from(lib).where(and(eq(lib.userId, uid), eq(lib.status, "done"), between(lib.finished, start, end)))
     .orderBy(desc(lib.finished), desc(lib.createdAt)).all() : [];
   const dated = works.filter(w => w.finished && activity.has(w.finished));

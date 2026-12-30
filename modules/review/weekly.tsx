@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { Check } from "lucide-react";
+import { ArrowUpRight, Check } from "lucide-react";
 import { Card, cn } from "@/core/ui";
 import { money } from "@/core/finance/model";
 import { formatMinutes, weekdays } from "../daily/date";
@@ -34,6 +34,12 @@ function Habits({daily,groups}: Pick<Review,"daily"|"groups">) {
 }
 
 export function Weekly({r}:{r:Review}) {
+  const photosByMoment = new Map<number, string[]>();
+  for (const photo of r.photos) {
+    const ids = photosByMoment.get(photo.memo) ?? [];
+    ids.push(photo.id);
+    photosByMoment.set(photo.memo, ids);
+  }
   const f = r.finance;
   const peak = Math.max(1,...r.flow.map(d=>d.expense));
   return <>
@@ -51,8 +57,6 @@ export function Weekly({r}:{r:Review}) {
     <Section name="这一周的日常" number="01" href="/m/daily/memos">
       <Card className="divide-y divide-border px-4 py-0 sm:px-6">
         {r.daily.map((day,i)=>{
-          const photos = r.photos.filter(photo=>photo.date===day.date).slice(0,4);
-          const latest = day.moments.at(-1);
           return <article key={day.date} className="flex gap-4 py-5 sm:gap-8">
             <Link href={"/m/daily/day/"+day.date} className="shrink-0 text-center text-muted hover:text-primary">
               <span className="block text-xs">周{weekdays[i]}</span>
@@ -63,13 +67,44 @@ export function Weekly({r}:{r:Review}) {
                 <b className="text-primary">{duration(day.minutes)}</b>
                 <span>完成 {day.completed} 项</span><span>{day.memos} 条瞬间</span><span>{day.notes} 篇笔记</span>
               </div>
-              {latest && <Link href={"/m/daily/memos?moment="+latest.id} className="mt-2 block text-sm hover:text-primary">
-                <p className="line-clamp-2 wrap-anywhere"><time className="mr-2 text-xs text-muted">{formatMinutes(latest.minute)}</time>{latest.preview || "查看瞬间"} ↗</p>
-              </Link>}
-              {photos.length>0 && <div className="mt-3 flex gap-1.5">{photos.map(photo=>
-                <Link key={photo.id} href={"/m/daily/memos?moment="+photo.memo} className="relative aspect-square w-[22%] max-w-28 overflow-hidden rounded-xl">
-                  <Image unoptimized fill alt={day.date+" 的照片"} src={imageURL(photo.id,"thumb")} className="object-cover"/>
-                </Link>)}</div>}
+              {day.moments.length > 0 && (
+                <ul className="mt-3 space-y-2">
+                  {day.moments.slice().reverse().map(moment => {
+                    const photos = photosByMoment.get(moment.id) ?? [];
+                    const time = formatMinutes(moment.minute);
+                    return (
+                      <li key={moment.id}>
+                        <Link href={"/m/daily/memos?moment=" + moment.id}
+                          className="group block rounded-xl bg-surface-2/70 p-3 transition hover:bg-primary/10 sm:px-4">
+                          <div className="flex items-center justify-between text-xs text-muted group-hover:text-primary">
+                            <time dateTime={day.date + "T" + time}>{time}</time>
+                            <ArrowUpRight size={14} aria-hidden="true"/>
+                          </div>
+                          {moment.preview && (
+                            <p className="mt-1.5 line-clamp-3 text-sm leading-relaxed whitespace-pre-line wrap-anywhere">
+                              {moment.preview}
+                            </p>
+                          )}
+                          {photos.length > 0 && (
+                            <div className="mt-2 flex gap-1.5">
+                              {photos.slice(0,4).map((id,index) => (
+                                <span key={id} className="relative aspect-square w-[22%] max-w-28 overflow-hidden rounded-lg">
+                                  <Image unoptimized fill alt={time+" 的照片 "+(index+1)} src={imageURL(id,"thumb")} className="object-cover"/>
+                                  {index===3 && photos.length>4 && (
+                                    <span className="absolute inset-0 grid place-items-center bg-black/50 text-sm font-medium text-white">
+                                      +{photos.length-4}
+                                    </span>
+                                  )}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
           </article>;
         })}

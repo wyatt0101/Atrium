@@ -171,13 +171,13 @@ export function Hours({ days, week }: { days: ScheduleDay[]; week: boolean }) {
             className={week ? "" : "after:absolute after:inset-0 after:z-10"}>
             {Number(date.slice(-2))}日 <span className="text-muted">周{weekdays[weekday(date)]}</span>
           </Link>
-          <span className="relative h-3 rounded-sm bg-surface-2 group-hover:bg-primary/10">
+          <span className={cn("relative overflow-hidden rounded-sm bg-surface-2 group-hover:bg-primary/10", week ? "h-5" : "h-3")}>
             {[25,50,75].map(left => <span key={left} className="absolute inset-y-0 w-px bg-border" style={{left:left+"%"}}/>)}
             {slots.map((s,i) => {
               const text = date.slice(5)+" · "+time(s.start)+"–"+time(s.start+s.length)+" "+s.title;
               const style = {left:s.start/1440*100+"%",width:s.length/1440*100+"%"};
               return week ? <button key={i} aria-label={text} title={text} onClick={()=>setDetail(text)} onFocus={()=>setDetail(text)}
-                className="absolute -inset-y-1 min-w-px rounded-sm hover:brightness-110" style={{...style,background:colors[ids.indexOf(s.group)%colors.length]}}/>
+                className="absolute inset-y-0 min-w-px rounded-sm hover:brightness-110 focus-visible:-outline-offset-2" style={{...style,background:colors[ids.indexOf(s.group)%colors.length]}}/>
                 : <span key={i} className="absolute inset-y-0 min-w-px rounded-[2px] bg-primary" style={style}/>;
             })}
           </span>

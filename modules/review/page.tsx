@@ -82,18 +82,7 @@ export async function Page({ user, slug, searchParams }: ModulePageContext) {
         </Panel>
       </div>
     </Section>
-    <div className={pair}>
-      <Section number="03" name="书影音" href="/m/library"><Library works={r.works}/></Section>
-      <Section number="04" name="学习笔记" href="/m/notes">
-        <Panel title="目录分布" meta={notes+" 篇"}>
-          {notes ? <div className="space-y-4">{r.notes.map((g,i) => <div key={i}>
-            <div className="mb-2 flex gap-3 text-sm"><span className="mr-auto truncate">{g.name}</span><b>{g.count} 篇</b></div>
-            <div className="h-2 rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary" style={{width:g.count/notes*100+"%"}}/></div>
-          </div>)}</div> : <p className={caption}>本期还没有归入目录的笔记</p>}
-        </Panel>
-      </Section>
-    </div>
-    <Section number="05" name="财务回顾" href="/m/finance">
+    <Section number="03" name="财务回顾" href="/m/finance">
       {f ? <div className={pair}>
         <Panel title="收支概览" meta="人民币 · 不含转账">
           <div className="my-6 text-sm text-muted">净结余<div className="mt-2 text-3xl font-semibold tracking-tight text-foreground wrap-anywhere">{money(f.income-f.expense)}</div></div>
@@ -104,6 +93,17 @@ export async function Page({ user, slug, searchParams }: ModulePageContext) {
         <Panel title="支出构成" meta="按一级分类"><Expenses key={range.start+unit} {...f}/></Panel>
       </div> : <Card>已按 Finance 的设置隐藏收支和支出构成。</Card>}
     </Section>
+    <div className={pair}>
+      <Section number="04" name="书影音" href="/m/library"><Library works={r.works}/></Section>
+      <Section number="05" name="学习笔记" href="/m/notes">
+        <Panel title="目录分布" meta={notes+" 篇"}>
+          {notes ? <div className="space-y-4">{r.notes.map((g,i) => <div key={i}>
+            <div className="mb-2 flex gap-3 text-sm"><span className="mr-auto truncate">{g.name}</span><b>{g.count} 篇</b></div>
+            <div className="h-2 rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary" style={{width:g.count/notes*100+"%"}}/></div>
+          </div>)}</div> : <p className={caption}>本期还没有归入目录的笔记</p>}
+        </Panel>
+      </Section>
+    </div>
     </>}
   </div>;
 }
