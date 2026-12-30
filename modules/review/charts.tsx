@@ -7,6 +7,7 @@ import { moods, type Mood } from "../daily/memo-category";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { arrangeSlots } from "../daily/week-layout";
+import { categoryColor as color } from "./category-color";
 import { timeColor } from "./time-colors";
 import { addDays, weekdays, formatMinutes } from "../daily/date";
 import { treemap } from "../finance/treemap";
@@ -256,13 +257,12 @@ export function MonthHours({ days, groups, peak }: Schedule & { peak: number }) 
 }
 
 // 收支图的绿、红只表示资金方向。分类用独立色板，避免主题色覆盖。
-const palette = ["#5264ab","#a06a32","#80609c","#417795","#94607f","#867331","#645d80","#547288"];
+
 export function Expenses({ groups, expense }: NonNullable<Review["finance"]>) {
   const [selected, select] = useState(0);
   if (!expense || !groups.length) return <p className="py-9 text-center text-sm text-muted">这段时间没有支出</p>;
   const tiles = treemap(groups.map(g => g.value));
   const share = (value:number) => (100*value/expense).toFixed(1)+"%";
-  const color = (i:number) => `var(--review-category-${i%palette.length+1},${palette[i%palette.length]})`;
   const current = groups[selected] ?? groups[0];
   return <div className="finance-dashboard">
     <div className="relative h-48 sm:h-56" role="group" aria-label="支出构成矩形树图">

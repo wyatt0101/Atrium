@@ -7,7 +7,7 @@ import type PhotoSwipe from "photoswipe";
 import { cn } from "@/core/ui";
 import { imageURL, type MemoImage } from "../image-model";
 
-export function Viewer({ images, index, close }: { images: MemoImage[]; index: number; close: () => void }) {
+export function Viewer({ images, index, close }: { images: Pick<MemoImage,"id"|"name"|"width"|"height">[]; index: number; close: () => void }) {
   useEffect(() => {
     let cancelled = false;
     let viewer: PhotoSwipe | undefined;

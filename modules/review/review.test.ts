@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { annualSelection } from "./annual-selection";
 import { periodOf } from "./period";
 
 test("跨年周、闰月和当前周期的截止日", () => {
@@ -34,6 +35,8 @@ test("个人回顾按账号隔离、分段计时、按日去重、作品归期�
     INSERT INTO daily_memos VALUES (1,1,'2026-12-01','["happy","calm"]',null,1),(2,2,'2026-12-02','[]',null,0);
     CREATE TABLE daily_memo_images(id,user_id,memo_id,deleted_at,position);
     INSERT INTO daily_memo_images VALUES ('A',1,1,null,0),('B',1,1,10,1),('C',2,2,null,0);
+    ALTER TABLE daily_memo_images ADD COLUMN width INTEGER;
+    ALTER TABLE daily_memo_images ADD COLUMN height INTEGER;
     ALTER TABLE daily_memo_images ADD COLUMN path TEXT;
     ALTER TABLE daily_memo_images ADD COLUMN created_at INTEGER;
     CREATE TABLE notes_entries(user_id,date,folder_id,content);
@@ -70,7 +73,7 @@ test("个人回顾按账号隔离、分段计时、按日去重、作品归期�
   assert.deepEqual(r.notes,[{name:"经济",count:1}]);
   assert.deepEqual(r.photos.map(p=>p.id),["A"]);
   assert.deepEqual(r.works.map(w=>w.id),["a"]);
-  assert.deepEqual(r.finance,{income:5000,expense:2400,groups:[{name:"餐饮",value:2400}]});
+  assert.deepEqual(r.finance,{income:5000,expense:2400,sources:[{name:"其他",value:5000}],groups:[{name:"餐饮",value:2400}]});
   sql.exec(`
     INSERT INTO daily_memos(id,user_id,date,moods,minute,content) VALUES
       (3,1,'2026-12-01','["tired","happy"]',420,'早上'),
@@ -99,4 +102,12 @@ test("个人回顾按账号隔离、分段计时、按日去重、作品归期�
   assert.deepEqual(review(1,range).flow,[]);
   assert.equal(review(1,range).finance,null);
   assert.equal(review(3,range).active,0);
+});
+
+test("年度照片优先覆盖不同月份，保留优先级并按时间排序", () => {
+  const december = Array.from({length:20},(_,i)=>({date:"2026-12-"+String(20-i).padStart(2,"0")}));
+  const earlier = Array.from({length:11},(_,i)=>({date:"2026-"+String(i+1).padStart(2,"0")+"-01"}));
+  assert.deepEqual(annualSelection([...december,...earlier]),[...earlier,december[0]]);
+  assert.deepEqual(annualSelection(december),december.slice(0,12).reverse());
+  assert.deepEqual(annualSelection([]),[]);
 });

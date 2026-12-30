@@ -8,6 +8,7 @@ import { treemap } from "../finance/treemap";
 import { kinds, url, type Kind } from "../library/model";
 import { Poster } from "../library/ui";
 import { Expenses, Series } from "./charts";
+import { AnnualPhotos } from "./annual-photos";
 import { Activity, Panel, Section, TimeGroups, caption, href, pair } from "./shared";
 import { duration } from "./period";
 import type { Review } from "./data";
@@ -124,12 +125,7 @@ export function Annual({r}:{r:Review}) {
         </div>
         <Highlights r={r}/>
       </div>
-      {r.photos.length>0 && <div className="grid grid-flow-dense auto-rows-[95px] grid-cols-3 gap-1.5 sm:auto-rows-[140px] sm:grid-cols-6">
-        {r.photos.slice(0,18).map((photo,i)=><Link key={photo.id} href={"/m/daily/memos?moment="+photo.memo}
-          className={cn("relative overflow-hidden rounded-xl",(i===0 || i===7 || i===13) && "col-span-2 row-span-2")}>
-          <Image unoptimized fill alt={photo.date+" 的照片"} src={imageURL(photo.id,"thumb")} className="object-cover"/>
-        </Link>)}
-      </div>}
+      <AnnualPhotos key={r.daily[0].date} photos={r.photos}/>
     </Section>
     <Section name="年度财务" number="04" href="/m/finance">
       {f ? <>

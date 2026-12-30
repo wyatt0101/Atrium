@@ -20,29 +20,32 @@ function finance(uid: number, { start, end, unit, days }: Range) {
     .groupBy(tx.date, tx.kind, tx.categoryId).all();
   const cats = new Map(db.select().from(categories).where(eq(categories.userId, uid)).all().map(c => [c.id, c]));
   const dates = new Map<string, number>();
+  const earnings = new Map<number, number>();
   const spending = new Map<number, number>();
   const bucket = (day:string) => unit === "year" ? day.slice(0,7) : day;
   const flow = new Map(days.map(day => [bucket(day), { date: bucket(day), income: 0, expense: 0 }]));
   let income = 0, expense = 0;
   for (const row of rows) {
     dates.set(row.date, (dates.get(row.date) ?? 0) + row.count);
-    if (row.kind !== "transfer") flow.get(bucket(row.date))![row.kind] += row.value;
+    if (row.kind === "transfer") continue;
+    flow.get(bucket(row.date))![row.kind] += row.value;
     if (row.kind === "income") income += row.value;
-    if (row.kind !== "expense") continue;
-    expense += row.value;
+    else expense += row.value;
     const root = cats.get(row.category!)?.parentId ?? row.category ?? 0;
-    spending.set(root, (spending.get(root) ?? 0) + row.value);
+    const amounts = row.kind === "income" ? earnings : spending;
+    amounts.set(root, (amounts.get(root) ?? 0) + row.value);
   }
-  const groups = Array.from(spending, ([id, value]) => ({ name: cats.get(id)?.name ?? "其他", value }))
+  const byCategory = (amounts: Map<number, number>) =>
+    Array.from(amounts, ([id, value]) => ({ name: cats.get(id)?.name ?? "其他", value }))
     .filter(g => g.value > 0).sort((a,b) => b.value - a.value);
   const hidden = db.select().from(settings).where(eq(settings.userId, uid)).get()?.hidden ?? false;
-  return { dates, flow: hidden ? [] : [...flow.values()], summary: hidden ? null : { income, expense, groups } };
+  return { dates, flow: hidden ? [] : [...flow.values()], summary: hidden ? null : { income, expense, groups: byCategory(spending), sources: byCategory(earnings) } };
 }
 
 function photos(uid: number, { start, end, unit }: Range) {
   if (!hasImageTable(db.$client)) return [];
   // 每条记录优先取首图，收藏优先，同一天的第二张排在其他日期之后。
-  const rows = db.select({ id: img.id, memo: m.id, date: m.date, position: img.position })
+  const rows = db.select({ id: img.id, memo: m.id, date: m.date, position: img.position, width: img.width, height: img.height })
     .from(img).innerJoin(m, eq(img.memoId, m.id))
     .where(and(eq(img.userId, uid), eq(m.userId, uid), isNull(img.deletedAt), between(m.date, start, end)))
     .orderBy(desc(m.favorite), asc(img.position), desc(m.date), desc(m.id)).all();

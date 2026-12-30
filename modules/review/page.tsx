@@ -3,7 +3,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ModulePageContext } from "@/core/module-types";
-import { money, shanghai } from "@/core/finance/model";
+import { shanghai } from "@/core/finance/model";
 import { Card, cn } from "@/core/ui";
 import { imageURL } from "../daily/image-model";
 import { duration, periodOf, periods, type Period } from "./period";
@@ -12,6 +12,7 @@ import { Expenses, Feelings, MonthHours } from "./charts";
 
 import { Library, Panel, Section, TimeGroups, caption, pair, href } from "./shared";
 import { Weekly } from "./weekly";
+import { Sankey } from "./sankey";
 import { Annual } from "./annual";
 
 const control = "grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2 transition hover:text-primary active:scale-95";
@@ -101,11 +102,8 @@ export async function Page({ user, slug, searchParams }: ModulePageContext) {
     </Section>
     <Section number="03" name="财务回顾" href="/m/finance">
       {f ? <div className={pair}>
-        <Panel title="收支概览" meta="人民币 · 不含转账">
-          <div className="my-6 text-sm text-muted">净结余<div className="mt-2 text-3xl font-semibold tracking-tight text-foreground wrap-anywhere">{money(f.income-f.expense)}</div></div>
-          {([["总收入",f.income,"bg-success"],["总支出",f.expense,"bg-(--review-outflow)"]] as const).map(([label,n,c]) =>
-            <div key={label} className="mt-5"><div className="mb-2 flex flex-wrap justify-between gap-2 text-sm">{label}<b>{money(n)}</b></div>
-              <div className="h-2 rounded-full bg-surface-2"><div className={cn("h-full rounded-full",c)} style={{width:100*n/Math.max(f.income,f.expense,1)+"%"}}/></div></div>)}
+        <Panel title="收支概览">
+          <Sankey key={range.start} {...f}/>
         </Panel>
         <Panel title="支出构成" meta="按一级分类"><Expenses key={range.start+unit} {...f}/></Panel>
       </div> : <Card>已按 Finance 的设置隐藏收支和支出构成。</Card>}
