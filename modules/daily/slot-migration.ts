@@ -13,6 +13,8 @@ export function migrateSlots(db: Database.Database) {
       db.exec("ALTER TABLE daily_quick_tasks ADD COLUMN duration_min INTEGER NOT NULL DEFAULT 30");
     if (!quickColumns.some(c => c.name === "finished_at"))
       db.exec("ALTER TABLE daily_quick_tasks ADD COLUMN finished_at INTEGER");
+    if (!quickColumns.some(c => c.name === "sort_order"))
+      db.exec("ALTER TABLE daily_quick_tasks ADD COLUMN sort_order INTEGER");
     if (!columns.some(c => c.name === "quick_id"))
       db.exec("ALTER TABLE daily_tasks ADD COLUMN quick_id INTEGER REFERENCES daily_quick_tasks(id) ON DELETE SET NULL");
     db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS daily_quick_day ON daily_tasks(user_id,quick_id,planned_date);

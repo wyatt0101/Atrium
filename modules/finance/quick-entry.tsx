@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CalendarDays, Check, ChevronDown, Delete, PencilLine, X } from "lucide-react";
 import { motion } from "motion/react";
@@ -191,6 +191,14 @@ function Keypad({
 }
 
 export function QuickEntry({ book }: { book: View }) {
+  const card = useRef<HTMLElement>(null);
+  // 账本异步加载，路由首次处理锚点时卡片可能尚未挂载。
+  useLayoutEffect(() => {
+    if (window.location.hash === "#quick-entry") {
+      card.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  }, []);
+
   const [kind, setKind] = useState<Kind>("expense");
   const [panel, setPanel] = useState<Panel>("main");
   const [numeric, setNumeric] = useState<Numeric>("amount");
@@ -288,8 +296,10 @@ export function QuickEntry({ book }: { book: View }) {
 
   return (
     <section
+      ref={card}
+      id="quick-entry"
       aria-label="记一笔"
-      className="ui-card ledger-entry @container min-w-0 rounded-3xl border border-border/70 bg-surface p-3.5 shadow-card sm:p-5"
+      className="ui-card ledger-entry scroll-mt-4 @container min-w-0 rounded-3xl border border-border/70 bg-surface p-3.5 shadow-card sm:p-5"
     >
       <fieldset
         disabled={busy}

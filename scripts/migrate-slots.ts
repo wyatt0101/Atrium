@@ -16,7 +16,7 @@ async function migrate() {
     }
     const quickFields = db.pragma("table_info(daily_quick_tasks)") as { name: string }[];
     if (fields.some(c => c.name === "quick_id") &&
-        ["duration_min", "finished_at"].every(name => quickFields.some(c => c.name === name)) &&
+        ["duration_min", "finished_at", "sort_order"].every(name => quickFields.some(c => c.name === name)) &&
         db.pragma("table_info(daily_task_slots)", { simple: true }) !== undefined) return;
     const backup = path + ".before-slots-" + Date.now() + ".db";
     await db.backup(backup);

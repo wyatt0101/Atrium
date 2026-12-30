@@ -1,8 +1,10 @@
 "use client";
 
-import { Check, Circle, Pencil, Plus, Trash2, X, Zap } from "lucide-react";
+import { DndContext, MouseSensor, TouchSensor, closestCenter, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
+import { motion } from "motion/react";
+import { Check, Circle, GripVertical, Pencil, Plus, Trash2, X, Zap } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useId, useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { cn } from "@/core/ui";
 import { DeleteAction } from "@/core/ui/delete-action";
 import { DAY_MINUTES, formatMinutes, parseTime, today } from "../date";
@@ -67,6 +69,38 @@ function QuickTaskForm({ task, onSave, onCancel }: { task?: QuickTask; onSave: (
   );
 }
 
+type MoveQuick = (from: number, to: number) => void;
+
+function QuickRow({ task, items, disabled, move, children }: {
+  task: QuickTask; items: QuickTask[]; disabled: boolean; move: MoveQuick; children: ReactNode;
+}) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging, transform } = useDraggable({ id: task.id, disabled });
+  const { setNodeRef: target, isOver, active } = useDroppable({ id: task.id, disabled });
+  const index = items.indexOf(task);
+  const below = active && items.findIndex(q => q.id === active.id) < index;
+  return <motion.div ref={target} layout="position" transition={{ duration: 0.18 }}
+    className={cn("relative", isDragging && "z-10",
+      isOver && !isDragging && "after:absolute after:inset-x-0 after:h-0.5 after:rounded-full after:bg-primary",
+      below ? "after:-bottom-1" : "after:-top-1")}>
+    <div ref={setNodeRef} style={transform ? { transform: `translateY(${transform.y}px)` } : undefined}
+      className={cn("flex items-center gap-1 rounded-xl bg-surface text-sm", isDragging && "shadow-pop ring-1 ring-primary/40")}>
+      {items.length > 1 && <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners}
+        aria-label={"排序常用任务 " + task.title} title="长按拖动排序，也可使用上下方向键"
+        className={icon + " -ml-2 cursor-grab select-none active:cursor-grabbing [-webkit-touch-callout:none]"}
+        onContextMenu={e => e.preventDefault()}
+        onKeyDown={e => {
+          if (disabled || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+          e.preventDefault();
+          const next = items[index + (e.key === "ArrowUp" ? -1 : 1)];
+          if (next) move(task.id, next.id);
+        }}>
+        <GripVertical size={17}/>
+      </button>}
+      {children}
+    </div>
+  </motion.div>;
+}
+
 export function QuickBar({ isToday, shortcuts, tasks, change, saving }: Controls & { isToday: boolean; shortcuts: QuickTask[]; tasks: ScheduledTask[] }) {
   const router = useRouter();
   const [manage, setManage] = useState(false);
@@ -74,8 +108,35 @@ export function QuickBar({ isToday, shortcuts, tasks, change, saving }: Controls
   const [finished, setFinished] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
-  const active = shortcuts.filter(q => !q.finishedAt);
-  const archived = shortcuts.filter(q => q.finishedAt);
+  const dragId = useId();
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+  );
+  const [ordered, setOrdered] = useOptimistic(shortcuts);
+  const active = ordered.filter(q => !q.finishedAt);
+  const archived = ordered.filter(q => q.finishedAt);
+  const items = finished ? archived : active;
+  const locked = pending || saving || editing !== undefined;
+  const move: MoveQuick = (id, targetId) => {
+    if (locked || id === targetId) return;
+    const from = items.findIndex(q => q.id === id);
+    const to = items.findIndex(q => q.id === targetId);
+    if (from < 0 || to < 0) return;
+    const next = items.slice();
+    next.splice(to, 0, ...next.splice(from, 1));
+    setError("");
+    startTransition(async () => {
+      setOrdered(finished ? [...active, ...next] : [...next, ...archived]);
+      try {
+        await callApi("/quick-tasks", "POST", { action: "move", id, targetId, finished }, { inlineError: true });
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "排序失败，请重试");
+      } finally {
+        router.refresh();
+      }
+    });
+  };
   function setCompletion(q: QuickTask) {
     setError("");
     startTransition(async () => {
@@ -113,12 +174,14 @@ export function QuickBar({ isToday, shortcuts, tasks, change, saving }: Controls
         setManage(false);
         router.refresh();
       }}/>}
-      {(finished ? archived : active).map(q => editing === q.id ? (
+      <DndContext id={dragId} sensors={sensors} collisionDetection={closestCenter}
+        onDragEnd={({ active, over }) => { if (over) move(Number(active.id), Number(over.id)); }}>
+      {items.map(q => editing === q.id ? (
         <QuickTaskForm key={q.id} task={q} onCancel={() => setEditing(undefined)} onSave={() => {
           setEditing(current => current === q.id ? undefined : current);
           router.refresh();
         }}/>
-      ) : <div className="flex items-center gap-1 text-sm" key={q.id}>
+      ) : <QuickRow key={q.id} task={q} items={items} disabled={locked} move={move}>
         <div className="min-w-0 flex-1 py-1">
           <div className="wrap-anywhere"><TaskTitle task={q}/></div>
           <div className="mt-0.5 text-xs text-muted tabular-nums">已完成 {q.completedCount} 次 · {q.durationMin} 分钟/段</div>
@@ -135,7 +198,8 @@ export function QuickBar({ isToday, shortcuts, tasks, change, saving }: Controls
             await callApi("/quick-tasks", "POST", { action: "delete", id: q.id }, { inlineError: true });
             router.refresh();
           }}><Trash2 size={15}/></DeleteAction>
-      </div>)}
+      </QuickRow>)}
+      </DndContext>
     </div> : active.length > 0 && <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
       {active.map(q => {
         const task = byTemplate.get(q.id);

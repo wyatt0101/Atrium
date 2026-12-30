@@ -123,7 +123,7 @@ function Banner({
             </>
           )}
           {finance && (
-            <Link className={cn(action, "bg-white/90 text-[#454575] hover:bg-white")} href="/m/finance">
+            <Link className={cn(action, "bg-white/90 text-[#454575] hover:bg-white")} href="/m/finance#quick-entry">
               <PencilLine size={15} />
               记一笔
             </Link>

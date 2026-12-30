@@ -160,6 +160,39 @@ test("多段迁移、账号隔离、完成状态和每日模板", async t => {
   assert.equal(summary().completedCount, 1);
   changeSlot(1,{...auto,date:tomorrow});
   assert.equal(listDayTasks(1,tomorrow)[0].occurrence, 2);
+  // 排序不跨账号、分组，也不改变已有任务和次数。
+  const create = (title: string) => {
+    const item = manageTemplate(1,{ action:"create", title });
+    assert.ok(typeof item !== "number");
+    return item.id;
+  };
+  const order = (finished = false) => templates(1).filter(q => !!q.finishedAt === finished).map(q => q.id);
+  const first = template.id;
+  const book = create("阅读");
+  const course = create("课程");
+  assert.deepEqual(order(), [first,book,course]);
+  const move = (id: number, targetId: number, finished = false) =>
+    manageTemplate(1,{ action:"move", id, targetId, finished });
+  move(course,first);
+  assert.deepEqual(order(), [course,first,book]);
+  assert.throws(() => move(99,book), /列表已变化/);
+  assert.throws(() => move(course,99), /列表已变化/);
+  assert.equal(templates(2)[0].sortOrder, null);
+  move(course,book);
+  assert.deepEqual(order(), [first,book,course]);
+  manageTemplate(1,{action:"finish",id:book});
+  const walk = create("散步");
+  assert.deepEqual(order(), [first,course,walk]);
+  assert.throws(() => move(course,book), /列表已变化/);
+  move(walk,first);
+  manageTemplate(1,{action:"finish",id:course});
+  move(course,book,true);
+  assert.deepEqual(order(true), [course,book]);
+  assert.deepEqual(order(), [walk,first]);
+  manageTemplate(1,{action:"resume",id:course});
+  assert.deepEqual(order(), [walk,course,first]);
+  assert.equal(summary().completedCount,1);
+  assert.equal(read().quickId,first);
   manageTemplate(1,{action:"delete",id:template.id});
   assert.equal(read().quickId,null);
   assert.equal(read().slots.length,3);

@@ -17,6 +17,7 @@ export const quickTasks = sqliteTable("daily_quick_tasks", {
   userId: userId(),
   title: text("title").notNull(),
   finishedAt: timestamp("finished_at"),
+  sortOrder: integer("sort_order"),
   durationMin: integer("duration_min").notNull().default(30),
 });
 

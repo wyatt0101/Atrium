@@ -1,4 +1,4 @@
-import { and, asc, count, eq, getTableColumns, inArray } from "drizzle-orm";
+import { and, asc, count, eq, getTableColumns, inArray, isNull, isNotNull, sql } from "drizzle-orm";
 import { saveMentions, withTaskMentions } from "@/core/data/mentions";
 import { db } from "@/core/db/client";
 import { DAY_MINUTES, isDateString, nowMinute, today } from "./date";
@@ -22,11 +22,14 @@ export function withSlots<T extends { id: number }>(userId: number, rows: T[]) {
   return rows.map(row => ({ ...row, slots: grouped.get(row.id) ?? [] }));
 }
 
+// 未排序的任务以自增 ID 为位置。拖动只交换同组已有的位置，新建任务自然追加到末尾。
+const quickPosition = sql<number>`coalesce(${quick.sortOrder}, ${quick.id})`;
+
 export function templates(userId: number) {
   // 每天只有一条关联任务。直接按完成状态统计，撤销或删除后也能同步更新。
   const rows = db.select({ ...getTableColumns(quick), completedCount: count(tasks.id) })
     .from(quick).leftJoin(tasks, and(eq(tasks.userId, userId), eq(tasks.quickId, quick.id), eq(tasks.status, "done")))
-    .where(eq(quick.userId, userId)).groupBy(quick.id).orderBy(asc(quick.id)).all();
+    .where(eq(quick.userId, userId)).groupBy(quick.id).orderBy(asc(quickPosition), asc(quick.id)).all();
   return withTaskMentions(db.$client, userId, rows, true, "quick");
 }
 
@@ -37,6 +40,26 @@ function id(value: unknown) {
 
 export function manageTemplate(userId: number, input: Record<string, unknown>) {
   const title = typeof input.title === "string" ? input.title.trim() : "";
+  if (input.action === "move") {
+    const source = id(input.id);
+    const target = id(input.targetId);
+    return db.transaction(tx => {
+      const scope = and(eq(quick.userId, userId), input.finished === true ? isNotNull(quick.finishedAt) : isNull(quick.finishedAt));
+      const rows = tx.select({ id: quick.id, position: quickPosition }).from(quick)
+        .where(scope).orderBy(asc(quickPosition), asc(quick.id)).all();
+      const from = rows.findIndex(row => row.id === source);
+      const to = rows.findIndex(row => row.id === target);
+      if (from < 0 || to < 0) throw new ScheduleError("常用任务列表已变化，请刷新后重试");
+      if (from === to) return 0;
+      const ids = rows.map(row => row.id);
+      ids.splice(from, 1);
+      ids.splice(to, 0, source);
+      for (let i = Math.min(from, to); i <= Math.max(from, to); i++) {
+        tx.update(quick).set({ sortOrder: rows[i].position }).where(and(scope, eq(quick.id, ids[i]))).run();
+      }
+      return Math.abs(from - to) + 1;
+    }, { behavior: "immediate" });
+  }
   if (input.action === "finish" || input.action === "resume") {
     const row = db.update(quick).set({ finishedAt: input.action === "finish" ? new Date() : null })
       .where(and(eq(quick.userId, userId), eq(quick.id, id(input.id)))).returning().get();
