@@ -8,6 +8,13 @@ import { callApi } from "./api";
 type Target = LinkedTitle & { id: number; date?: string };
 const EditTask = createContext<(target: Target) => void>(() => {});
 
+export function AddRemarkButton({ task, dismiss }: { task: Target; dismiss: () => void }) {
+  const edit = useContext(EditTask);
+  return <button type="button" aria-haspopup="dialog"
+    className="min-h-9 shrink-0 rounded-xl bg-background/15 px-3 font-medium transition hover:bg-background/25 active:scale-95"
+    onClick={() => { edit(task); dismiss(); }}>添加备注</button>;
+}
+
 export function EditTaskButton({ task, date, className }: {
   task: Target;
   date?: string;

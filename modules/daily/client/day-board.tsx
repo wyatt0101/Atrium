@@ -28,7 +28,7 @@ import type { QuickTask, TaskSlot } from "../schema";
 import type { ScheduledTask as Task } from "../schedule";
 import { DEFAULT_MINUTES, progress, slotDrop } from "../slots";
 import { QuickBar, SlotForm, type SlotAction } from "./task-slots";
-import { EditTaskButton, TaskEditor } from "./task-editor";
+import { AddRemarkButton, EditTaskButton, TaskEditor } from "./task-editor";
 import { callApi } from "./api";
 import { goBackToCalendar } from "./back-to-calendar";
 import { TaskTitle } from "./task-title";
@@ -87,11 +87,11 @@ export function DayBoard({
     );
   }
 
-  const [notice, setNotice] = useState<{ text: string; slot?: TaskSlot }>();
+  const [notice, setNotice] = useState<{ text: string; slot?: TaskSlot; created?: { id: number; quickId: number; title: string } }>();
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => setNotice(undefined), 5500);
+    const timer = setTimeout(() => setNotice(undefined), notice.created ? 8000 : 5500);
     return () => clearTimeout(timer);
   }, [notice]);
 
@@ -100,12 +100,14 @@ export function DayBoard({
     setSaving(true);
     setNotice(undefined);
     try {
-      const { slot } = await callApi<{ slot?: TaskSlot }>("/slots", "POST", { ...input, date }, { inlineError: true });
+      const { taskId, slot } = await callApi<{ taskId: number; slot?: TaskSlot }>("/slots", "POST", { ...input, date }, { inlineError: true });
+      const template = shortcuts.find(q => q.id === input.quickId);
+      const created = template && { id: taskId, quickId: template.id, title: template.title };
       if (input.action === "plan") {
-        setNotice({ text: "已添加到当天的待安排列表" });
+        setNotice({ text: "已添加到待安排", created });
       } else if (input.action === "auto" && slot) {
         const end = slot.scheduledStart + slot.durationMin;
-        setNotice({ text: `已安排 ${formatMinutes(slot.scheduledStart)} – ${end === DAY_MINUTES ? "24:00" : formatMinutes(end)} · ${slot.durationMin} 分钟`, slot });
+        setNotice({ text: `已安排 ${formatMinutes(slot.scheduledStart)} – ${end === DAY_MINUTES ? "24:00" : formatMinutes(end)}`, slot, created });
         innerRef.current?.parentElement?.scrollTo({ top: Math.max(0, slot.scheduledStart * PX_PER_MIN - 80), behavior: "smooth" });
       }
       return true;
@@ -275,10 +277,11 @@ export function DayBoard({
             <span className="hidden text-xs text-muted lg:block">{isToday ? "点击任务自动安排，拖入时刻表手动安排" : "拖入时刻表安排时间，再拖一次追加一段 →"}</span>
           </div>
 
-          <QuickBar isToday={isToday} shortcuts={shortcuts} tasks={tasks.filter(t => t.plannedDate === date)} change={change} saving={saving}/>
-          {notice && <div role="status" className="fixed bottom-6 left-1/2 z-50 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-2xl bg-foreground px-4 py-3 text-sm text-background shadow-pop">
-            {notice.text}
-            {notice.slot && <button className="font-medium underline" onClick={() => void change({
+          <QuickBar isToday={isToday} shortcuts={shortcuts} change={change} saving={saving}/>
+          {notice && <div role="status" className="fixed bottom-6 left-1/2 z-50 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-2xl bg-foreground px-3 py-2 text-xs text-background shadow-pop sm:gap-3 sm:px-4 sm:text-sm">
+            <span>{notice.text}</span>
+            {notice.created && <AddRemarkButton task={notice.created} dismiss={() => setNotice(undefined)} />}
+            {notice.slot && <button className="min-h-9 shrink-0 font-medium underline underline-offset-4" onClick={() => void change({
               action: "remove", taskId: notice.slot!.taskId, slotId: notice.slot!.id,
             })}>撤销此段</button>}
           </div>}

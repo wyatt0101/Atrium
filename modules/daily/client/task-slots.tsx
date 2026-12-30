@@ -19,7 +19,6 @@ export type SlotAction = {
   taskId?: number;
   slotId?: number;
   quickId?: number;
-  remark?: string;
   scheduledStart?: number;
   durationMin?: number;
 };
@@ -102,7 +101,7 @@ function QuickRow({ task, items, disabled, move, children }: {
   </motion.div>;
 }
 
-export function QuickBar({ isToday, shortcuts, tasks, change, saving }: Controls & { isToday: boolean; shortcuts: QuickTask[]; tasks: ScheduledTask[] }) {
+export function QuickBar({ isToday, shortcuts, change, saving }: Controls & { isToday: boolean; shortcuts: QuickTask[] }) {
   const router = useRouter();
   const [manage, setManage] = useState(false);
   const [editing, setEditing] = useState<number>();
@@ -149,14 +148,13 @@ export function QuickBar({ isToday, shortcuts, tasks, change, saving }: Controls
       }
     });
   }
-  const [annotating, setAnnotating] = useState<number>();
   return <section className="rounded-2xl border border-border/70 bg-surface p-3 shadow-card sm:px-4">
     <div className="flex items-center justify-between gap-2">
       <h3 className="flex items-center gap-2 text-sm font-semibold">
         <Zap className="size-4 text-primary"/>常用任务
       </h3>
       <button type="button" className="flex items-center gap-1 rounded-lg bg-primary/8 px-2 py-1.5 text-xs font-medium text-primary"
-        onClick={() => { setEditing(undefined); setAnnotating(undefined); setFinished(false); setError(""); setManage(!manage); }}>
+        onClick={() => { setEditing(undefined); setFinished(false); setError(""); setManage(!manage); }}>
         {!manage && <Plus size={14}/>}{manage ? "收起" : shortcuts.length ? "管理" : "新建"}
       </button>
     </div>
@@ -203,36 +201,18 @@ export function QuickBar({ isToday, shortcuts, tasks, change, saving }: Controls
       </DndContext>
     </div> : active.length > 0 && <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
       {active.map(q => {
-        const instances = tasks.filter(t => t.quickId === q.id);
-        const adding = annotating === q.id;
-        const add = (remark?: string) => change({ action: isToday ? "auto" : "plan", quickId: q.id, remark });
-        return <div key={q.id} className={cn("relative flex min-w-0 flex-col gap-2 rounded-xl bg-primary/6 p-3 transition",
-          adding ? "col-span-full" : "hover:bg-primary/10", saving && "opacity-60")}>
-          {!adding && <button type="button" disabled={saving} aria-label={(isToday ? "安排 " : "添加到待安排 ") + q.title}
-            onClick={() => void add()} className="absolute inset-0 cursor-pointer rounded-xl focus-visible:ring-2 focus-visible:ring-primary"/>}
+        return <div key={q.id} className={cn("relative flex min-w-0 flex-col gap-1.5 rounded-xl bg-primary/6 p-3 transition hover:bg-primary/10 active:scale-[0.98]", saving && "opacity-60")}>
+          <button type="button" disabled={saving} aria-label={(isToday ? "安排 " : "添加到待安排 ") + q.title}
+            onClick={() => void change({ action: isToday ? "auto" : "plan", quickId: q.id })}
+            className="absolute inset-0 cursor-pointer rounded-xl focus-visible:ring-2 focus-visible:ring-primary"/>
           <span className="flex w-full items-start justify-between gap-1 text-sm font-medium">
             <span className="line-clamp-2 min-w-0 wrap-anywhere"><TaskTitle task={q}/></span>
-            {!adding && <Plus size={16} className="mt-0.5 shrink-0 text-primary"/>}
+            <Plus size={16} className="mt-0.5 shrink-0 text-primary"/>
           </span>
           <div className="flex items-center gap-1 text-xs font-medium text-primary tabular-nums">
             <Clock3 size={13} aria-hidden="true"/>每次 {q.durationMin} 分钟
           </div>
-          <div className="flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted tabular-nums">
-            <span>累计完成 {q.completedCount} 次</span>
-            {instances.length > 0 && <span>{isToday ? "今日" : "当日"} {instances.length} 项</span>}
-          </div>
-          {adding ? <form className="flex min-w-0 items-center gap-1" onSubmit={async e => {
-            e.preventDefault();
-            const text = String(new FormData(e.currentTarget).get("remark") ?? "");
-            if (await add(text)) setAnnotating(undefined);
-          }}>
-            <input autoFocus name="remark" maxLength={120} aria-label="本次备注" placeholder="新任务的备注"
-              disabled={saving} className={field + " flex-1"} />
-            <button className={primary} disabled={saving}>新建任务</button>
-            <button type="button" aria-label="取消新建任务" disabled={saving} className={icon} onClick={() => setAnnotating(undefined)}><X size={16}/></button>
-          </form> : <button type="button" disabled={saving} aria-label={"带备注新建任务 " + q.title}
-            className="relative mt-auto flex min-h-9 items-center justify-center gap-1 rounded-lg bg-surface/80 px-1 text-xs font-medium text-primary transition hover:bg-surface active:scale-95"
-            onClick={() => setAnnotating(q.id)}><Plus size={14} aria-hidden="true"/>带备注新建</button>}
+          <span className="text-xs text-muted tabular-nums">累计完成 {q.completedCount} 次</span>
         </div>;
       })}
     </div>}
