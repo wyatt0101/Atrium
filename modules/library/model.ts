@@ -17,7 +17,7 @@ export type Item = Omit<typeof libraryItems.$inferSelect, "userId" | "started" |
 export type Entry = Omit<Item, "id" | "cover" | "createdAt" | "updatedAt">;
 export type Result = Entry & { poster: string; alternatePoster?: string };
 export const base = "/api/m/library";
-export function url(row: Item) {
+export function url(row: Pick<Item, "cover" | "id">) {
   return row.cover ? base + "/covers/" + row.id + "?v=" + row.cover : "";
 }
 export function progressLabel(row: Item) {

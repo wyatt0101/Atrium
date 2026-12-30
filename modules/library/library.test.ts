@@ -329,6 +329,21 @@ test("旧库升级、按账号读写、并发更新、完整 ZIP、替换和移�
   const replaced = await (await call("PATCH", path, upload(updated))).json();
   assert.notEqual(replaced.cover, item.cover);
   assert.equal(existsSync(join(dir, file)), false);
+  await t.test("回顾只在标记完成时记日期，改评分不重置，撤销清除日期", async () => {
+    const finished = () => sql.prepare("SELECT finished FROM library_items WHERE id=?").pluck().get(item.id);
+    const edit = async (changes: object) => {
+      const result = await call("PATCH", path, { ...changes, updatedAt: replaced.updatedAt });
+      assert.equal(result.status, 200);
+      replaced.updatedAt = (await result.json()).updatedAt;
+    };
+    await edit({status: "done"});
+    assert.match(String(finished()), /^\d{4}-\d{2}-\d{2}$/);
+    sql.prepare("UPDATE library_items SET finished='2024-03-01' WHERE id=?").run(item.id);
+    await edit({rating: 4});
+    assert.equal(finished(), "2024-03-01");
+    await edit({status: "active"});
+    assert.equal(finished(), "");
+  });
   const deleted = await call("DELETE", path + "?updatedAt=" + replaced.updatedAt);
   assert.equal(deleted.status, 200);
   assert.deepEqual(list(1), []);

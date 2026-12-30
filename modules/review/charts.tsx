@@ -1,0 +1,217 @@
+"use client";
+
+import { useLayoutEffect, useRef, useState } from "react";
+import { cn } from "@/core/ui";
+import { money } from "@/core/finance/model";
+import { moods, type Mood } from "../daily/memo-category";
+import Link from "next/link";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { addDays, weekdays, formatMinutes } from "../daily/date";
+import { treemap } from "../finance/treemap";
+import type { Review } from "./data";
+import { duration, weekday } from "./period";
+
+export function Series({ labels, points }: { labels: string[]; points: number[] }) {
+  const max = Math.max(...points);
+  const [selected, select] = useState(points.indexOf(max));
+  const step = Math.ceil(points.length / 7);
+  return <>
+    <div className="mb-2 flex justify-between text-xs text-muted">
+      <span>峰值 {duration(max)}</span>
+      <span className="font-medium text-foreground" aria-live="polite">{labels[selected]} · {duration(points[selected])}</span>
+    </div>
+    <div className="flex h-36 border-b border-border bg-[linear-gradient(to_top,var(--border)_1px,transparent_1px)] bg-[length:100%_50%]">
+      {points.map((n,i) => <button key={i} type="button" aria-label={labels[i]+" "+duration(n)}
+        onPointerEnter={() => select(i)} onFocus={() => select(i)} onClick={() => select(i)}
+        className="flex min-w-0 flex-1 items-end justify-center hover:bg-primary/5">
+        <span className={cn("w-[73%] max-w-10 rounded-t-md transition-colors", i === selected ? "bg-primary" : "bg-primary/35")}
+          style={{height: n ? Math.max(n / max * 100, 2) + "%" : 2}}/>
+      </button>)}
+    </div>
+    <div className="mt-2 flex text-[10px] text-muted">{labels.map((label,i) =>
+      <span key={i} className="flex min-w-0 flex-1 justify-center whitespace-nowrap">{i % step === 0 && label}</span>)}</div>
+  </>;
+}
+
+export const moodColors: Record<Mood, string> = {
+  happy: "#e7a036", loved: "#dc738a", excited: "#ef7046", satisfied: "#80a057",
+  confident: "#ae7abb", hopeful: "#4d9bb7", calm: "#449d8c", bored: "#998b79",
+  disappointed: "#8678a2", sad: "#577fc4", tired: "#8875b5", anxious: "#bc7356",
+  angry: "#d44b4b", hurt: "#bd7298", lonely: "#737f99", confused: "#898477",
+};
+
+export function Feelings({ series, days, week = false }: {
+  series: Review["moods"]; days: Pick<Review["daily"][number], "date"|"moments">[]; week?: boolean;
+}) {
+  const [active, setActive] = useState<Mood>();
+  const [selected, select] = useState(0);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const current = days[selected];
+  useLayoutEffect(() => {
+    if (window.location.hash === "#moods") document.getElementById("moods")?.scrollIntoView();
+  }, []);
+  if (!series.length) return <p className="py-9 text-center text-sm text-muted">这段时间没有标注具体心情</p>;
+
+  const cells = days.map(day => {
+    const records = day.moments.filter(m => m.moods.length);
+    const tags = [...new Set(records.flatMap(m => m.moods))];
+    return { ...day, records, tags, label: day.date.slice(5).replace("-", "/") };
+  });
+  function show(index:number) {
+    select(index);
+    dialog.current?.showModal();
+  }
+  const chip = "rounded-xl bg-surface-2 px-2.5 py-1.5 text-xs transition active:scale-95 aria-pressed:ring-1 aria-pressed:ring-primary";
+  return <>
+    {week ? <div className="grid grid-cols-[auto_repeat(3,minmax(0,1fr))] items-center gap-1 text-xs">
+      {["","上午","下午","晚上"].map(part => <span key={part} className="pb-2 text-center text-muted">{part}</span>)}
+      {weekdays.map((d,i) => {
+        const cell = cells[i];
+        return <button type="button" key={d} onClick={() => show(i)} disabled={!cell?.tags.length}
+          aria-label={"周"+d+" 心情时间线"} className="col-span-4 grid min-h-9 grid-cols-subgrid items-stretch rounded-lg enabled:hover:bg-primary/5">
+          <span className="self-center pr-2">周{d}</span>
+          {[[0,720],[720,1080],[1080,1440]].map(([from,to])=>{
+            const tags = [...new Set(cell?.records.filter(m=>m.minute>=from && m.minute<to).flatMap(m=>m.moods))];
+            return <span key={from} className="flex flex-wrap items-center justify-center rounded-lg bg-surface-2 text-base">
+              {tags.length ? tags.map(k=><span key={k} title={moods[k][1]}>{moods[k][0]}</span>) : <span className="text-xs text-muted">·</span>}
+            </span>;
+          })}
+        </button>;
+      })}
+    </div> : <>
+      <div className="@container">
+        <div className="grid grid-cols-7 gap-1">
+          {weekdays.map(day => <span key={day} className="pb-1 text-center text-xs text-muted">{day}</span>)}
+          {cells.map(({label,date,tags},i) => {
+            const match = !active || tags.includes(active);
+            const color = active && match ? active : tags[0];
+            const description = label+" "+tags.map(k=>moods[k][1]).join("、");
+            return <button key={date} type="button" disabled={!tags.length} onClick={()=>show(i)}
+              aria-label={description} title={description} aria-haspopup="dialog"
+              style={{gridColumnStart:i ? undefined : weekday(date)+1,
+                backgroundColor:color ? `color-mix(in srgb,${moodColors[color]} 17%,var(--surface))` : undefined}}
+              className={cn("flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl bg-surface-2 transition enabled:hover:-translate-y-0.5 enabled:active:scale-95 disabled:opacity-55", !match && "opacity-30")}>
+              <span className="flex items-center gap-0.5 text-[11px]">{Number(date.slice(-2))}
+                {tags.length>3 && <span className="text-[9px] text-primary">+{tags.length-3}</span>}
+              </span>
+              <span aria-hidden="true" className={cn("flex flex-wrap justify-center leading-none",
+                tags.length>=3 ? "max-w-8 text-[13px] @min-[380px]:max-w-none @min-[380px]:text-sm" : "text-[15px] @min-[380px]:text-lg")}>
+                {tags.slice(0,3).map(k=><span key={k}>{moods[k][0]}</span>)}
+              </span>
+            </button>;
+          })}
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="button" onClick={()=>setActive(undefined)} aria-pressed={!active} className={chip}>全部</button>
+        {series.map(({key,count}) =>
+          <button key={key} type="button" onClick={()=>setActive(key===active ? undefined : key)} aria-pressed={active===key} className={chip}>
+            {moods[key].join(" ")} · {count}
+          </button>)}
+      </div>
+    </>}
+    <dialog ref={dialog} aria-label="心情时间线" onClick={e=>{if(e.target===e.currentTarget) dialog.current?.close();}}
+      className="fixed inset-0 m-auto max-h-[80dvh] w-[min(28rem,92vw)] overflow-y-auto overscroll-contain rounded-3xl bg-surface text-foreground shadow-pop backdrop:bg-black/35">
+      <div className="p-5">
+        <div className="mb-5 flex items-center justify-between">
+          <h3 className="font-semibold">{current.date} · 心情时间线</h3>
+          <button aria-label="关闭" className="rounded-full bg-surface-2 p-2" onClick={()=>dialog.current?.close()}><X size={16}/></button>
+        </div>
+        {current.moments.filter(m=>m.moods.length).map(m=>
+          <Link key={m.id} href={"/m/daily/memos?moment="+m.id} onClick={()=>dialog.current?.close()}
+            className="group flex items-start gap-3 text-sm">
+            <time className="mt-0.5 text-xs text-muted">{formatMinutes(m.minute)}</time>
+            <div className="relative min-w-0 flex-1 border-l border-border pb-5 pl-4">
+              <span className="absolute top-1.5 -left-1 size-2 rounded-full bg-primary"/>
+              <div className="flex flex-wrap gap-2 font-medium">{m.moods.map(k=><span key={k}>{moods[k].join(" ")}</span>)}</div>
+              <p className="mt-1.5 line-clamp-3 text-muted wrap-anywhere group-hover:text-primary">{m.preview || "查看瞬间"} ↗</p>
+            </div>
+          </Link>)}
+      </div>
+    </dialog>
+  </>;
+}
+
+const time = (minute: number) => minute === 1440 ? "24:00" : formatMinutes(minute);
+const arrow = "grid size-8 place-items-center rounded-lg hover:bg-surface-2 disabled:opacity-30";
+
+type ScheduleDay = Pick<Review["daily"][number], "slots"|"minutes"|"date">;
+export function Hours({ days, week }: { days: ScheduleDay[]; week: boolean }) {
+  const [page, setPage] = useState(0);
+  const [detail, setDetail] = useState("");
+  const colors = ["var(--primary)", "#418879", "#c48441", "#8072a8", "#4984a5"];
+  const ids = [...new Set(days.flatMap(day=>day.slots.map(s=>s.group)))];
+  const size = week ? 7 : 6;
+  const end = days.length - page * size;
+  const start = Math.max(0, end - size);
+  const rows = days.slice(start,end);
+  if (week) {
+    while (rows.length < 7) rows.push({date:addDays(days[0].date,rows.length),minutes:0,slots:[]});
+  }
+  const stamp = (date: string) => date.slice(5).replace("-", "/");
+  return <>
+    <div className="mb-2 flex items-center justify-between text-xs">
+      <span aria-live="polite">{stamp(rows[0].date)} – {stamp(rows[rows.length-1].date)}</span>
+      {days.length > size && <div className="flex items-center gap-1">
+        <button className={arrow} disabled={!start} aria-label="前六天" onClick={() => setPage(page+1)}><ChevronLeft size={16}/></button>
+        <button className={arrow} disabled={!page} aria-label="后六天" onClick={() => setPage(page-1)}><ChevronRight size={16}/></button>
+      </div>}
+    </div>
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-xs">
+      <span/>
+      <div className="relative h-4 text-[10px] text-muted">
+        {[0,6,12,18,24].map(h => <span key={h} className="absolute -translate-x-1/2" style={{left:h/24*100+"%"}}>{String(h).padStart(2,"0")}</span>)}
+      </div>
+      <span className="text-right text-[10px] text-muted">时长</span>
+      {rows.map(({date,slots,minutes}) => {
+        const description = slots.map(s => time(s.start)+"–"+time(s.start+s.length)).join("，");
+        return <div key={date} title={description || "暂无已完成时间段"}
+          className="group relative col-span-3 grid min-h-7 grid-cols-subgrid items-center hover:text-primary">
+          <Link href={"/m/daily/day/"+date} aria-label={date+" "+duration(minutes)+" "+description}
+            className={week ? "" : "after:absolute after:inset-0 after:z-10"}>
+            {Number(date.slice(-2))}日 <span className="text-muted">周{weekdays[weekday(date)]}</span>
+          </Link>
+          <span className="relative h-3 rounded-sm bg-surface-2 group-hover:bg-primary/10">
+            {[25,50,75].map(left => <span key={left} className="absolute inset-y-0 w-px bg-border" style={{left:left+"%"}}/>)}
+            {slots.map((s,i) => {
+              const text = date.slice(5)+" · "+time(s.start)+"–"+time(s.start+s.length)+" "+s.title;
+              const style = {left:s.start/1440*100+"%",width:s.length/1440*100+"%"};
+              return week ? <button key={i} aria-label={text} title={text} onClick={()=>setDetail(text)} onFocus={()=>setDetail(text)}
+                className="absolute -inset-y-1 min-w-px rounded-sm hover:brightness-110" style={{...style,background:colors[ids.indexOf(s.group)%colors.length]}}/>
+                : <span key={i} className="absolute inset-y-0 min-w-px rounded-[2px] bg-primary" style={style}/>;
+            })}
+          </span>
+          <span className="text-right text-[11px]">{minutes ? duration(minutes) : "—"}</span>
+        </div>;
+      })}
+    </div>
+    {week && detail && <p className="mt-2 text-xs text-muted wrap-anywhere" aria-live="polite">{detail}</p>}
+  </>;
+}
+
+const palette = ["#5264b3","#287c74","#ab6341","#956089","#4b7292","#897139","#8e4660","#537044"];
+export function Expenses({ groups, expense }: NonNullable<Review["finance"]>) {
+  const [selected, select] = useState(0);
+  if (!expense || !groups.length) return <p className="py-9 text-center text-sm text-muted">这段时间没有支出</p>;
+  const tiles = treemap(groups.map(g => g.value));
+  const share = (value:number) => (100*value/expense).toFixed(1)+"%";
+  const color = (i:number) => `var(--expense-${i%8+1},${palette[i%8]})`;
+  const current = groups[selected] ?? groups[0];
+  return <div className="finance-dashboard">
+    <div className="relative h-48 sm:h-56" role="group" aria-label="支出构成矩形树图">
+      {tiles.map(({ left, top, width, height },i) => {
+        const {name,value} = groups[i];
+        return <button key={i} className="absolute p-0.5 transition hover:brightness-110" aria-label={[name,money(value),share(value)].join(" ")}
+          style={{left:left+"%",top:top+"%",width:width+"%",height:height+"%"}}
+          onPointerEnter={() => select(i)} onFocus={() => select(i)} onClick={() => select(i)}>
+          <span className="expense-tile flex size-full flex-col items-center justify-center overflow-hidden rounded-lg text-xs text-white" style={{background:color(i)}}>
+            {width > 12 && height > 12 && <span className="max-w-full truncate px-1">{name}</span>}
+            {width > 15 && height > 21 && <b>{share(value)}</b>}
+          </span>
+        </button>;
+      })}
+    </div>
+    <div className="mt-3 flex items-center gap-2 text-sm" aria-live="polite"><span className="size-2 rounded-full" style={{background:color(selected)}}/>
+      <span className="truncate">{current.name}</span><b className="ml-auto">{money(current.value)}</b>{share(current.value)}</div>
+  </div>;
+}

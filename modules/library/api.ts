@@ -1,3 +1,4 @@
+import { shanghai } from "@/core/finance/model";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, count } from "drizzle-orm";
 import { db } from "@/core/db/client";
@@ -183,7 +184,9 @@ const save = handle(async (req, { user: { id: uid }, slug }) => {
   try {
     const updatedAt = Math.max(Date.now(), (old?.updatedAt ?? 0) + 1);
     const rating = entry.rating === null ? null : entry.rating * 2;
-    const values = { ...entry, rating, cover, updatedAt };
+    // 只记录进入已完成状态的日期，修改评分和旧作品资料不会改变完成日期。
+    const finished = entry.status !== "done" ? "" : old?.status === "done" ? old.finished : shanghai().date;
+    const values = { ...entry, rating, cover, updatedAt, finished };
     row = old
       ? db
           .update(items)
@@ -193,7 +196,7 @@ const save = handle(async (req, { user: { id: uid }, slug }) => {
           .get()
       : db
           .insert(items)
-          .values({ ...values, started: "", finished: "", id: randomUUID(), userId: uid, createdAt: updatedAt })
+          .values({ ...values, started: "", id: randomUUID(), userId: uid, createdAt: updatedAt })
           .returning()
           .get();
     if (!row) throw new LibraryError("作品已更新，请刷新后重试", 409);

@@ -3,6 +3,7 @@
 // 停用模块：删掉对应的 import 和列表里的那一行即可
 import type { PlatformModule } from "@/core/module-types";
 // @modules:imports
+import review from "@/modules/review";
 import daily from "@/modules/daily";
 import finance from "@/modules/finance";
 import notes from "@/modules/notes";
@@ -14,6 +15,7 @@ export const modules: PlatformModule[] = [
   finance,
   library,
   notes,
+  review,
 ];
 
 const ids = new Set<string>();
