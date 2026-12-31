@@ -246,7 +246,7 @@ export function DayBoard({
     ...s, title: t.title, remark: t.remark, mentions: t.mentions, position: i + 1, count: t.slots.length,
   })));
   const scheduledIds = new Set(onTimeline.map(s => s.taskId));
-  function modify(slotId: number, action: "remove" | "toggle" | "edit", durationMin?: number) {
+  function modify(slotId: number, action: "toggle" | "edit", durationMin?: number) {
     const slot = onTimeline.find(s => s.id === slotId);
     if (slot) void change({ action, taskId: slot.taskId, slotId, scheduledStart: slot.scheduledStart, durationMin });
   }
@@ -320,7 +320,6 @@ export function DayBoard({
               action: "edit", taskId: slot.taskId, slotId: slot.id, scheduledStart, durationMin,
             })}
             onResizeEnd={(id, durationMin) => modify(id, "edit", durationMin)}
-            onUnschedule={id => modify(id, "remove")}
             onToggle={id => modify(id, "toggle")}
           />
         </div>

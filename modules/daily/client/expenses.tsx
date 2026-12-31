@@ -6,40 +6,41 @@ import { money, type DailyExpenses, type Entry } from "@/core/finance/model";
 export function ExpenseMarkers({ finance, pxPerMin }: { finance: DailyExpenses; pxPerMin: number }) {
   const [selected, set] = useState<number>();
   const [entry, edit] = useState<Entry>();
-  const clusters: { top: number; entries: Entry[]; sum: number }[] = [];
+  // 每小时的消费放在左侧两个整点之间，避开整点文字和任务区。
+  const hours = new Map<number, { entries: Entry[]; sum: number }>();
   for (const item of finance.items) {
-    const [h, m] = item.time.split(":").map(Number);
-    const top = Math.max(13, Math.min((h * 60 + m) * pxPerMin, 1440 * pxPerMin - 13));
-    const previous = clusters.at(-1);
-    if (previous && top - previous.top < 28) {
-      previous.entries.push(item);
-      previous.sum += item.cny;
-    } else clusters.push({ top, entries: [item], sum: item.cny });
+    const hour = Number(item.time.split(":")[0]);
+    const group = hours.get(hour) ?? { entries: [], sum: 0 };
+    group.entries.push(item);
+    group.sum += item.cny;
+    hours.set(hour, group);
   }
-  const group = clusters.find((c) => c.entries[0].id === selected);
+  const group = selected === undefined ? undefined : hours.get(selected);
   const options = finance.options;
   if (!options) return null;
   return (
     <>
-      {clusters.map((c) => {
-        const first = c.entries[0],
-          value = finance.hidden ? "•••" : brief(c.sum);
+      {Array.from(hours, ([hour, { entries, sum }]) => {
+        const value = finance.hidden ? "•••" : brief(sum);
+        const label = `${hour}:00–${hour+1}:00 · ${entries.length}笔消费 · ${finance.hidden ? value : money(sum)}`;
         return (
           <button
-            key={first.id}
-            style={{ top: c.top }}
+            key={hour}
+            style={{ top: (hour * 60 + 30) * pxPerMin }}
             type="button"
-            onClick={() => set(first.id)}
-            aria-label={first.time + " 消费 " + value}
-            className="absolute right-1 z-10 h-6 w-16 -translate-y-1/2 truncate rounded-lg bg-teal-500/15 px-1 text-[11px] font-semibold tabular-nums text-teal-700 hover:bg-teal-500/25 dark:text-teal-300"
+            onClick={() => set(hour)}
+            title={label}
+            aria-label={label}
+            className="absolute left-0 z-10 grid h-10 w-11 -translate-y-1/2 place-items-center"
           >
-            {c.entries.length > 1 ? c.entries.length + "笔 · " : ""}
-            {value}
+            <span className="rounded-md bg-success/10 px-0.5 py-1 text-[10px] font-semibold tabular-nums text-success hover:bg-success/20">
+              {value.length <= 7 ? value : entries.length + "笔"}
+            </span>
           </button>
         );
       })}
       {group && (
-        <Sheet title={"消费 · " + (finance.hidden ? "••••" : money(group.sum))} close={() => set(undefined)}>
+        <Sheet title={selected + "点消费 · " + (finance.hidden ? "••••" : money(group.sum))} close={() => set(undefined)}>
           {group.entries.map((e) => (
             <TransactionRow
               key={e.id}

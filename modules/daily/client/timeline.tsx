@@ -1,7 +1,7 @@
 "use client";
 // 右侧时刻表：0:00 → 24:00，1 分钟 = 1 像素。任务块可拖动换时间、拖底边改时长。
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { ArrowUpDown, Check, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUpDown, Check } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { Visibility } from "@/core/finance/editor";
@@ -34,7 +34,6 @@ type Props = {
   onAdjust: (slot: TaskSlot, start: number, duration: number) => Promise<boolean>;
   onResize: (id: number, duration: number) => void;
   onResizeEnd: (id: number, duration: number) => void;
-  onUnschedule: (id: number) => void;
   onToggle: (id: number) => void;
 };
 
@@ -42,7 +41,8 @@ export function Timeline(props: Props) {
   const { tasks, memos, isToday, preview, innerRef } = props;
   const { setNodeRef, isOver } = useDroppable({ id: TIMELINE_ID });
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const [adjusting, adjust] = useState<number | null>();
+  const [adjusting, adjust] = useState<number>();
+  const selected = tasks.find(task => task.id === adjusting);
   const [nowMin, setNowMin] = useState<number | null>(null);
 
   // 当前时间红线（只在今天显示），在整分钟更新，回到页面时校准
@@ -90,22 +90,21 @@ export function Timeline(props: Props) {
           时刻表
           {!!props.finance?.items.length && <Visibility hidden={props.finance.hidden} />}
         </span>
-        {tasks.length > 0 && <button type="button" onClick={() => adjust(tasks.length === 1 ? tasks[0].id : null)}
-          className="ml-auto -my-1 flex min-h-10 items-center gap-1 rounded-xl bg-primary/10 px-3 text-xs font-medium text-primary">
-          <SlidersHorizontal size={15}/>调整时间
-        </button>}
-        <span className={cn("text-xs text-muted", tasks.length > 0 && "hidden lg:ml-3 lg:block")}>
+        <span className="text-xs text-muted">
           {memos.length > 0 ? (
             <>
               <span className="mr-1 inline-block size-1.5 -translate-y-px rounded-full bg-gradient-to-br from-primary to-[color-mix(in_oklab,var(--primary),#ec4899_55%)] align-middle" />
               {memos.length} 条 Moments
             </>
           ) : (
-            <><span className="lg:hidden">点任务的 ··· 安排时间</span><span className="hidden lg:inline pointer-coarse:lg:hidden">拖动任务移动 · 拖底边调整时长</span><span className="hidden pointer-coarse:lg:inline">长按移动 · 拖右侧箭头调整时长</span></>
+            <>
+              <span className="pointer-coarse:hidden">拖动任务移动 · 拖底边调整时长</span>
+              <span className="hidden pointer-coarse:inline">{tasks.length ? "长按移动 · 拖右侧箭头调整时长" : "点任务的 ··· 安排时间"}</span>
+            </>
           )}
         </span>
       </div>
-      {adjusting !== undefined && <TimeAdjuster slots={tasks} initial={adjusting} save={props.onAdjust} close={() => adjust(undefined)}/>}
+      {selected && <TimeAdjuster slot={selected} save={props.onAdjust} close={() => adjust(undefined)} />}
       <div ref={innerRef} className="relative" style={{ height: DAY_MINUTES * PX_PER_MIN }}>
         <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-12 w-1.5 opacity-50"
           style={{ background: `repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px ${STEP * PX_PER_MIN}px)` }} />
@@ -125,7 +124,7 @@ export function Timeline(props: Props) {
           />
         ))}
 
-        <div className={cn("absolute inset-y-0 left-14", props.finance?.items.length ? "right-[72px]" : "right-2")}>
+        <div className="absolute inset-y-0 right-2 left-14">
           {layout.map(({ task, lane, columns }) => (
             <Block adjust={adjust} key={task.id} task={task} lane={lane} lanes={columns} {...props} />
           ))}
@@ -169,7 +168,6 @@ function Block({
   draggingSlotId,
   onResize,
   onResizeEnd,
-  onUnschedule,
   onToggle,
 }: Props & { adjust: (id: number) => void; task: Task; lane: number; lanes: number }) {
   const { setNodeRef, listeners, attributes } = useDraggable({ id: `block-${task.id}`, data: { taskId: task.taskId, slotId: task.id, from: "timeline" } });
@@ -235,7 +233,7 @@ function Block({
         </span>
       )}
       <div className={cn(
-        "absolute inset-x-0 bottom-0 h-full overflow-hidden rounded-xl border-l-[3px] pl-7 pr-6 shadow-sm pointer-coarse:pr-16",
+        "absolute inset-x-0 bottom-0 h-full overflow-hidden rounded-xl border-l-[3px] pl-7 pr-2 shadow-sm pointer-coarse:pr-10",
         tiny && "group-hover:min-h-6 group-focus-within:min-h-6 group-hover:bg-surface! group-focus-within:bg-surface!",
         done
           ? "border-success bg-success/10 text-muted"
@@ -253,22 +251,10 @@ function Block({
           <button type="button" aria-label={`${done ? "取消完成" : "完成"}${task.title}第${task.position}段`}
             aria-pressed={done} onMouseDown={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()}
             onClick={() => onToggle(task.id)}
-            className="absolute top-0 left-0 z-10 grid h-full max-h-6 w-6 place-items-center">
+            className={cn("absolute top-0 left-0 z-10 grid h-full max-h-6 w-6 place-items-center", compact && "top-1/2 -translate-y-1/2")}>
             <span className={cn("grid place-items-center rounded-full border", height < 20 ? "size-3" : "size-4", done ? "bg-success text-white border-success" : "border-primary/70")}>
               {done && <Check size={12}/>}
             </span>
-          </button>
-          <button
-            type="button"
-            title="移出时刻表"
-            aria-label="移出时刻表"
-            onPointerDown={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-            onTouchStart={(e) => e.stopPropagation()}
-            onClick={() => onUnschedule(task.id)}
-            className="absolute top-0 right-0 pointer-coarse:right-10 z-10 grid h-full max-h-6 w-6 place-items-center rounded-md pointer-fine:opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/10"
-          >
-            <X className="size-3.5" />
           </button>
         </div>
       </div>
@@ -279,11 +265,11 @@ function Block({
         onMouseDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
         className={cn("absolute inset-x-5 bottom-0 flex cursor-ns-resize justify-center opacity-0 transition group-hover:opacity-100",
-          "pointer-coarse:inset-x-auto pointer-coarse:right-0 pointer-coarse:h-full pointer-coarse:max-h-11 pointer-coarse:w-10 pointer-coarse:items-center pointer-coarse:opacity-100",
+          "pointer-coarse:inset-x-auto pointer-coarse:right-0 pointer-coarse:top-1/2 pointer-coarse:bottom-auto pointer-coarse:-translate-y-1/2 pointer-coarse:h-full pointer-coarse:max-h-11 pointer-coarse:w-10 pointer-coarse:items-center pointer-coarse:opacity-100",
           tiny ? "h-0.5" : compact ? "h-1" : "h-2")}
       >
         <span className="mt-0.5 h-1 w-6 rounded-full bg-current opacity-40 pointer-coarse:hidden" />
-        {!tiny && <ArrowUpDown size={16} className="hidden text-primary pointer-coarse:block" />}
+        {!tiny && <ArrowUpDown size={15} className={cn("hidden pointer-coarse:block", done ? "text-success" : "text-primary")} />}
       </div>
     </motion.div>
   );
