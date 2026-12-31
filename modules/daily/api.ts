@@ -1,3 +1,4 @@
+import { STEP } from "./slots";
 import { changeSlot, manageTemplate, ScheduleError } from "./schedule";
 import { NotesError } from "../notes/data";
 import { isMood, parseCategories, validMoods } from "./memo-category";
@@ -165,8 +166,8 @@ const PATCH: ModuleApiHandler = async (req, { slug, user }) => {
       }
       if ("durationMin" in body) {
         const v = body.durationMin;
-        if (!(Number.isInteger(v) && (v as number) >= 15 && (v as number) <= DAY_MINUTES))
-          return bad("durationMin 应为 15~1440 的整数");
+        if (!(Number.isInteger(v) && (v as number) >= STEP && (v as number) <= DAY_MINUTES))
+          return bad(`durationMin 应为 ${STEP}~${DAY_MINUTES} 的整数`);
         patch.durationMin = v as number;
       }
       if ("status" in body) {

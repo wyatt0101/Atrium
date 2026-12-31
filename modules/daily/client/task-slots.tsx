@@ -249,7 +249,7 @@ export function SlotForm({ task, date, change, saving, defaultMinutes }: Control
       setEdit(undefined);
     }}>
       <label className="grid min-w-0 flex-1 gap-1 text-xs text-muted">开始时间
-        <input type="time" className={field + " w-full text-foreground"} required name="start" max="23:45"
+        <input type="time" className={field + " w-full text-foreground"} required name="start" max={formatMinutes(DAY_MINUTES - STEP)}
           defaultValue={edit ? formatMinutes(edit.scheduledStart) : ""}/>
       </label>
       <label className="grid w-16 gap-1 text-xs text-muted">分钟

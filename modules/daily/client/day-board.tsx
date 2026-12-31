@@ -26,14 +26,14 @@ import { addDays, DAY_MINUTES, formatDateLabel, formatDuration, formatMinutes, t
 import type { MemoEntry } from "../data";
 import type { QuickTask, TaskSlot } from "../schema";
 import type { ScheduledTask as Task } from "../schedule";
-import { DEFAULT_MINUTES, progress, slotDrop } from "../slots";
+import { snap, DEFAULT_MINUTES, progress, slotDrop } from "../slots";
 import { QuickBar, SlotForm, type SlotAction } from "./task-slots";
 import { AddRemarkButton, EditTaskButton, TaskEditor } from "./task-editor";
 import { callApi } from "./api";
 import { goBackToCalendar } from "./back-to-calendar";
 import { TaskTitle } from "./task-title";
 import { AddTaskForm } from "./tasks";
-import { PX_PER_MIN, snap, Timeline, TIMELINE_ID } from "./timeline";
+import { PX_PER_MIN, Timeline, TIMELINE_ID } from "./timeline";
 
 type Tone = "todo" | "scheduled" | "done";
 const groupId = (tone: Tone) => `group-${tone}`;
@@ -70,7 +70,7 @@ export function DayBoard({
   const pointerY = useRef(0);
 
   const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 3 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
   );
 
@@ -161,8 +161,10 @@ export function DayBoard({
     pointerY.current = "touches" in ev ? ev.touches[0].clientY : ev.clientY;
     // 从时刻表拖：保持手指在块上的相对位置；从列表拖：块的上沿放在指针上方一点
     const source = tasks.find(t => t.id === data.taskId);
-    const grabOffset =
-      data.from === "timeline" ? pointerY.current - (e.active.rect.current.initial?.top ?? pointerY.current) : (source ? defaultMinutes(source) : DEFAULT_MINUTES) * PX_PER_MIN / 2;
+    const block = ev.target instanceof Element ? ev.target.closest("[data-slot]") : null;
+    const grabOffset = data.from === "timeline"
+      ? pointerY.current - (block?.getBoundingClientRect().top ?? e.active.rect.current.initial?.top ?? pointerY.current)
+      : (source ? defaultMinutes(source) : DEFAULT_MINUTES) * PX_PER_MIN / 2;
     setDrag({ ...data, grabOffset });
     window.addEventListener("pointermove", trackPointer);
     window.addEventListener("touchmove", trackPointer);
@@ -314,6 +316,9 @@ export function DayBoard({
             onResize={(id, durationMin) => setTasks(list => list.map(t => ({
               ...t, slots: t.slots.map(s => s.id === id ? { ...s, durationMin } : s),
             })))}
+            onAdjust={(slot, scheduledStart, durationMin) => change({
+              action: "edit", taskId: slot.taskId, slotId: slot.id, scheduledStart, durationMin,
+            })}
             onResizeEnd={(id, durationMin) => modify(id, "edit", durationMin)}
             onUnschedule={id => modify(id, "remove")}
             onToggle={id => modify(id, "toggle")}

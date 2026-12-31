@@ -221,6 +221,23 @@
 
   /* Finance、Library 和数据管理 */
   .finance-dashboard {
+    --asset-1: var(--primary);
+    --asset-2: var(--success);
+    --asset-3: #bc853b;
+    --asset-4: #526c85;
+    --asset-5: #995d79;
+    --asset-6: #808447;
+    --asset-7: #bc7155;
+    --asset-8: #76618c;
+    --asset-9: #438589;
+    --asset-10: #866348;
+    @media (prefers-color-scheme: dark) {
+      --asset-4: #809ebe;
+      --asset-5: #c987a1;
+      --asset-6: #a5aa6a;
+      --asset-8: #ad94c4;
+      --asset-10: #b79579;
+    }
     --expense-1: #893622;
     --expense-2: #346654;
     --expense-3: #936027;

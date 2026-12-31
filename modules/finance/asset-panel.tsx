@@ -1,5 +1,5 @@
 "use client";
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight, ArrowRight, Eye, EyeOff, LockKeyhole, RotateCcw } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -138,10 +138,22 @@ function VisibleAssets({
   const previous = book.trend[i - 1];
   const change = previous ? point.total - previous.total : 0;
   const current = point.key === book.today.slice(0, 7);
+  // 按创建顺序分配色位，避免切换月份、余额变化或手动排序时换色。
+  const byId = useMemo(() => {
+    const ordered = [...book.accounts].sort((a, b) => a.id - b.id);
+    return new Map(ordered.map((account, index) => {
+      // 经典主题保留用户选色。长列表用不同明度扩展主题色板。
+      const swatch = `var(--asset-${index % 10 + 1}, ${account.color})`;
+      const tint = Math.floor(index / 10);
+      const color = tint === 0 ? swatch :
+        `color-mix(in srgb, ${swatch} ${Math.max(50, 80 - Math.floor((tint - 1) / 2) * 10)}%, ${tint % 2 ? "white" : "black"})`;
+      return [account.id, { account, color }];
+    }));
+  }, [book.accounts]);
   const accounts = allocation(point)
     .map((row) => ({
       ...row,
-      account: book.accounts.find((a) => a.id === row.id)!,
+      ...byId.get(row.id)!,
     }))
     .filter((row) => !row.account.archived || row.native !== 0);
   const positive = accounts.filter((a) => a.base > 0);
@@ -225,7 +237,7 @@ function VisibleAssets({
                   opacity: highlight !== undefined && highlight !== a.id ? 0.5 : 1,
                 }}
                 transition={{ duration: reduced ? 0 : 0.23, ease: "easeOut" }}
-                style={{ backgroundColor: a.account.color }}
+                style={{ backgroundColor: a.color }}
               />
             ))}
           </div>
@@ -235,7 +247,7 @@ function VisibleAssets({
           onMouseLeave={() => highlightAccount(undefined)}
         >
           {!accounts.length && <Empty>该月还没有账户</Empty>}
-          {accounts.map(({ id, account, share, native, base }) => (
+          {accounts.map(({ id, account, color, share, native, base }) => (
             <button
               key={id}
               className="flex w-full items-center gap-2.5 rounded-xl px-1 py-2.5 text-left text-sm hover:bg-surface-2"
@@ -244,7 +256,7 @@ function VisibleAssets({
               onBlur={() => highlightAccount(undefined)}
               onClick={() => openAccount(point.key, id)}
             >
-              <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: account.color }} />
+              <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{account.name}</span>
                 {account.currency !== "CNY" && (

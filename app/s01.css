@@ -191,6 +191,18 @@
   .moment-accent { background: var(--primary); color: var(--primary-foreground); }
 
   /* Finance */
+  .finance-dashboard {
+    --asset-1: var(--primary);
+    --asset-2: #33998e;
+    --asset-3: #d58c53;
+    --asset-4: #5589cc;
+    --asset-5: #c2678e;
+    --asset-6: #8f72bf;
+    --asset-7: #799954;
+    --asset-8: #d06b61;
+    --asset-9: #499bb8;
+    --asset-10: #81889e;
+  }
   .finance-metrics > div { padding-block: 15px; }
   .finance-workspace .module-toolbar .ui-button { min-height: 36px; }
   @media (max-width: 359px) {

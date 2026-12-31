@@ -3,12 +3,14 @@ import type { TaskSlot } from "./schema";
 
 export const DEFAULT_MINUTES = 30;
 export const BREAK_MINUTES = 10;
-export const STEP = 15;
+export const STEP = 5;
+export const snap = (minutes: number) => Math.round(minutes / STEP) * STEP;
+const AUTO_STEP = 15;
 type Interval = Pick<TaskSlot, "scheduledStart" | "durationMin">;
 
 // 从下一个刻度开始找。遇到日程后只留规定的休息时间，不再次取整。
 export function nextSlot(minute: number, occupied: Interval[], durationMin = DEFAULT_MINUTES) {
-  let start = Math.ceil(minute / STEP) * STEP;
+  let start = Math.ceil(minute / AUTO_STEP) * AUTO_STEP;
   for (const block of [...occupied].sort((a, b) => a.scheduledStart - b.scheduledStart)) {
     if (start + durationMin + BREAK_MINUTES <= block.scheduledStart) break;
     start = Math.max(start, block.scheduledStart + block.durationMin + BREAK_MINUTES);

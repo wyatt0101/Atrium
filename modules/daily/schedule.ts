@@ -89,7 +89,7 @@ export function manageTemplate(userId: number, input: Record<string, unknown>) {
 function checked(start: unknown, duration: unknown) {
   if (typeof start !== "number" || !Number.isInteger(start) || start < 0 ||
       typeof duration !== "number" || !Number.isInteger(duration) || duration < STEP || start + duration > DAY_MINUTES)
-    throw new ScheduleError("每段至少 15 分钟，且不能超过当天 24:00");
+    throw new ScheduleError(`每段至少 ${STEP} 分钟，且不能超过当天 24:00`);
   return { scheduledStart: start, durationMin: duration };
 }
 

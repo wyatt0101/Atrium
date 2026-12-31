@@ -5,8 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import Database from "better-sqlite3";
-import { nextSlot, slotDrop } from "./slots";
+import { nextSlot, slotDrop, snap } from "./slots";
 import { arrange } from "./week-layout";
+
+test("手动移动和拉伸任务按 5 分钟吸附", () => {
+  assert.deepEqual([602, 603, 608, 612, 613, -6].map(snap), [600, 605, 610, 610, 615, -5]);
+});
 
 test("自动安排整段 30 分钟，与前后任务各留至少 10 分钟，不跨天", () => {
   const at = 11 * 60 + 23;
@@ -81,6 +85,11 @@ test("多段迁移、账号隔离、完成状态和每日模板", async t => {
   assert.equal(read().status, "todo");
   changeSlot(1,{ ...add, slotId, action:"edit", scheduledStart:900, durationMin:35 });
   assert.equal(read().slots[1].durationMin,35);
+  const late = { ...add, slotId, action:"edit", scheduledStart:1435, durationMin:5 };
+  changeSlot(1, late);
+  assert.equal(read().slots[1].durationMin, 5);
+  assert.throws(() => changeSlot(1, { ...late, durationMin:4 }), /至少 5 分钟/);
+  assert.throws(() => changeSlot(1, { ...late, scheduledStart:1436 }), /24:00/);
   drop(1, "group-todo");
   assert.equal(read().slots.length,1);
   updateTask(1,1,{status:"done"});
