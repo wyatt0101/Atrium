@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ne, isNull, lt, lte, sql } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import {
   accountTypes,
@@ -12,7 +12,7 @@ import {
   type Account,
   type Category,
   type Currency,
-  type DailyExpenses,
+  type DailyFinance,
   type Entry,
   type Options,
 } from "@/core/finance/model";
@@ -131,26 +131,27 @@ export function ledger(uid: number): Ledger {
       .all(),
   };
 }
-export function daily(uid: number, from: string, to: string): DailyExpenses {
+export function daily(uid: number, from: string, to: string): DailyFinance {
   const day = from === to;
   const prefs = db.select().from(settings).where(eq(settings.userId, uid)).get();
   const where = and(
     eq(transactions.userId, uid),
-    eq(transactions.kind, "expense"),
     gte(transactions.date, from),
     lte(transactions.date, to)
   );
   const rows = db
     .select({ date: transactions.date, value: sql<number>`sum(${transactions.cny})` })
     .from(transactions)
-    .where(where)
+    .where(and(where, eq(transactions.kind, "expense")))
     .groupBy(transactions.date)
     .all();
   return {
     totals: Object.fromEntries(rows.map((r) => [r.date, r.value])),
     hidden: prefs?.hidden ?? false,
     items: day
-      ? db.select().from(transactions).where(where).orderBy(asc(transactions.time), asc(transactions.id)).all()
+      ? db.select().from(transactions)
+          .where(and(where, ne(transactions.kind, "transfer")))
+          .orderBy(asc(transactions.time), asc(transactions.id)).all()
       : [],
     options: day ? options(uid) : undefined,
   };

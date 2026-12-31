@@ -5,8 +5,8 @@ import { ArrowUpDown, Check } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { Visibility } from "@/core/finance/editor";
-import type { DailyExpenses } from "@/core/finance/model";
-import { ExpenseMarkers } from "./expenses";
+import type { DailyFinance } from "@/core/finance/model";
+import { FinanceMarkers } from "./expenses";
 import { interval, TimeAdjuster } from "./time-adjuster";
 import { TaskTitle } from "./task-title";
 import { cn } from "@/core/ui";
@@ -24,7 +24,7 @@ export const PX_PER_MIN = 1;
 export const TIMELINE_ID = "timeline";
 
 type Props = {
-  finance?: DailyExpenses;
+  finance?: DailyFinance;
   tasks: Task[]; // 已排进时刻表的任务
   memos: MemoEntry[]; // 这天的随手记，在时间轴上显示成小圆点
   isToday: boolean;
@@ -145,7 +145,7 @@ export function Timeline(props: Props) {
           )}
         </div>
 
-        {props.finance && <ExpenseMarkers finance={props.finance} pxPerMin={PX_PER_MIN} />}
+        {props.finance && <FinanceMarkers finance={props.finance} pxPerMin={PX_PER_MIN} />}
         <MemoMarkers memos={memos} pxPerMin={PX_PER_MIN} />
 
         {/* 现在 */}

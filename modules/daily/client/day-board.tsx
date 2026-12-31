@@ -19,7 +19,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useFinance } from "@/core/finance/client";
-import type { DailyExpenses } from "@/core/finance/model";
+import type { DailyFinance } from "@/core/finance/model";
 import { cn } from "@/core/ui";
 import { DeleteAction } from "@/core/ui/delete-action";
 import { addDays, DAY_MINUTES, formatDateLabel, formatDuration, formatMinutes, today } from "../date";
@@ -54,7 +54,7 @@ export function DayBoard({
   const router = useRouter();
   const dndId = useId(); // 固定 id，避免 hydration 报错
   const isToday = date === today();
-  const { data: finance } = useFinance<DailyExpenses>("daily?from=" + date);
+  const { data: finance } = useFinance<DailyFinance>("daily?from=" + date);
 
   // 本地副本：拖动后立刻更新界面，再同步到服务端（服务端数据回来时以服务端为准）
   const [base, setBase] = useState(serverTasks);

@@ -218,6 +218,16 @@ test("Finance 临时账本集成", async (t) => {
       assert.throws(() => post(patch));
     assert.equal(ledger(1).entries.length, 0);
   });
+  await t.test("Daily 同一小时分别显示收支，排除转账，支出合计不受收入影响", () => {
+    const expense = post({});
+    const income = post({ kind: "income", categoryId: wage.id, time: "12:05" });
+    const transfer = post({ kind: "transfer", toId: cash.id, time: "12:10" });
+    const day = daily(1, template.date, template.date);
+    assert.deepEqual(day.items.map(e => e.id), [income.id, expense.id]);
+    assert.equal(day.totals[template.date], expense.cny);
+    assert.deepEqual(daily(2, template.date, template.date).items, []);
+    for (const e of [expense, income, transfer]) remove(1, "transactions", e.id);
+  });
   await t.test("补记、修改、删除同步月度、年度、Daily 和余额", () => {
     const row = post({});
     post({ kind: "income", amount: 5000, categoryId: wage.id, date: "2023-12-31" });

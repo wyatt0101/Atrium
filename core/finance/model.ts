@@ -64,7 +64,7 @@ export type Options<A extends AccountChoice = AccountChoice> = {
 export function initialAccountId(options: Options, kind: Kind) {
   return (kind === "transfer" ? null : options.defaultAccounts[kind]) ?? options.recentId;
 }
-export type DailyExpenses = { totals: Record<string, number>; items: Entry[]; options?: Options; hidden: boolean };
+export type DailyFinance = { totals: Record<string, number>; items: Entry[]; options?: Options; hidden: boolean };
 export const ONE = 1_000_000;
 export const digits = (c: Currency) => (["JPY", "KRW", "VND"].includes(c) ? 0 : 2);
 export function parseDecimal(raw: string, places: number) {
