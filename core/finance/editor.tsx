@@ -6,6 +6,7 @@ import { Button, cn, Input } from "@/core/ui";
 import { DeleteAction } from "@/core/ui/delete-action";
 import {
   compact,
+  initialAccountId,
   decimal,
   digits,
   kinds,
@@ -205,7 +206,7 @@ export function EntryEditor({
   const [kind, setKind] = useState<Kind>(entry?.kind ?? "expense");
   const [date, setDate] = useState(initialDate);
   const accounts = o.accounts.filter((a) => !a.archived || entry?.accountId === a.id);
-  const [source, setSource] = useState(entry?.accountId ?? accountId ?? o.recentId);
+  const [source, setSource] = useState(entry?.accountId ?? accountId ?? initialAccountId(o, kind));
   const [to, setTo] = useState(entry?.toId);
   const [category, setCategory] = useState(entry?.categoryId);
   const [amount, setAmount] = useState(
@@ -273,7 +274,16 @@ export function EntryEditor({
             key={k}
             type="button"
             aria-pressed={kind === k}
-            onClick={() => setKind(k)}
+            onClick={() => {
+              if (kind === k) return;
+              if (!entry && !accountId) {
+                const nextId = initialAccountId(o, k);
+                const next = accounts.find(item => item.id === nextId) ?? accounts[0];
+                if (next.currency !== a.currency) setAmount("");
+                setSource(nextId);
+              }
+              setKind(k);
+            }}
             className={cn(
               "flex-1 rounded-lg py-2 text-sm font-medium",
               k === kind ? "bg-surface text-primary shadow-card" : "text-muted"

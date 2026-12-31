@@ -23,6 +23,12 @@ export const accounts = sqliteTable("finance_accounts", {
   opening: integer("opening").notNull(),
   opened: text("opened").notNull(),
 });
+export const accountPreferences = sqliteTable("finance_account_preferences", {
+  accountId: integer("account_id").primaryKey().references(() => accounts.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  defaultExpense: integer("default_expense", { mode: "boolean" }).notNull().default(false),
+  defaultIncome: integer("default_income", { mode: "boolean" }).notNull().default(false),
+});
 export const categories = sqliteTable("finance_categories", {
   id: id(),
   userId: owner(),

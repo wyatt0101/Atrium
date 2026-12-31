@@ -46,7 +46,7 @@ const handler: ModuleApiHandler = async (req, { slug, user: { id: uid } }) => {
           month = query.get("month") ?? today.slice(0, 7);
         check(validDate(month + "-01") && month <= today.slice(0, 7));
         const book = ledger(uid);
-        const { accounts, categories, rates, valuations, hidden, recentId } = book;
+        const { accounts, categories, rates, valuations, hidden, recentId, defaultAccounts } = book;
         const pinEnabled = hasFinancePin(uid);
         if (pinEnabled && !allowed(req, uid, "assets") && !allowed(req, uid, "accounts")) {
           return json({
@@ -56,6 +56,7 @@ const handler: ModuleApiHandler = async (req, { slug, user: { id: uid } }) => {
             rates,
             hidden,
             recentId,
+            defaultAccounts,
             pinEnabled,
             locked: true,
           } satisfies View);
@@ -70,16 +71,17 @@ const handler: ModuleApiHandler = async (req, { slug, user: { id: uid } }) => {
           valuations,
           hidden,
           recentId,
+          defaultAccounts,
         } satisfies View);
       }
       if (resource === "export") {
         if (!(await mayDownload(req, uid))) return locked();
-        const { entries, accounts, categories, rates, valuations, hidden } = ledger(uid);
+        const { entries, accounts, categories, rates, valuations, hidden, defaultAccounts } = ledger(uid);
         return json(
           {
             version: 3,
             exportedAt: new Date().toISOString(),
-            settings: { hidden, baseCurrency: "CNY", rateScale: 1000000, amountUnit: "minor" },
+            settings: { hidden, defaultAccounts, baseCurrency: "CNY", rateScale: 1000000, amountUnit: "minor" },
             accounts,
             categories,
             transactions: entries,
@@ -94,7 +96,7 @@ const handler: ModuleApiHandler = async (req, { slug, user: { id: uid } }) => {
     if (slug.length !== (req.method === "POST" ? 1 : 2)) return fail();
     const id = Number(key);
     if (req.method !== "POST") check(Number.isSafeInteger(id) && id > 0);
-    const protectedAction = ["accounts", "reconcile", "valuations", "rates"].includes(resource);
+    const protectedAction = ["accounts", "account-preferences", "reconcile", "valuations", "rates"].includes(resource);
     if (req.method === "DELETE") {
       if (protectedAction && !allowed(req, uid, "accounts")) return locked();
       return remove(uid, resource, id) ? json({ ok: true }) : fail();

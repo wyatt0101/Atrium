@@ -10,6 +10,7 @@ import {
   decimal,
   digits,
   entryAmounts,
+  initialAccountId,
   kinds,
   money,
   monthEnd,
@@ -202,7 +203,7 @@ export function QuickEntry({ book }: { book: View }) {
   const [kind, setKind] = useState<Kind>("expense");
   const [panel, setPanel] = useState<Panel>("main");
   const [numeric, setNumeric] = useState<Numeric>("amount");
-  const [source, setSource] = useState(book.recentId);
+  const [source, setSource] = useState<number>();
   const [to, setTo] = useState<number>();
   const [categoryId, setCategory] = useState<number>();
   const [amount, setAmount] = useState("");
@@ -215,7 +216,7 @@ export function QuickEntry({ book }: { book: View }) {
   const [feedback, setFeedback] = useState<{ error?: boolean; message: string }>();
 
   const accounts = book.accounts.filter((a) => !a.archived);
-  const account = accounts.find((a) => a.id === source) ?? accounts[0];
+  const account = accounts.find((a) => a.id === (source ?? initialAccountId(book, kind))) ?? accounts[0];
   const targets = accounts.filter((a) => a.id !== account.id);
   const target = targets.find((a) => a.id === to) ?? targets[0];
   const transfer = kind === "transfer";
@@ -277,6 +278,10 @@ export function QuickEntry({ book }: { book: View }) {
         time: time || now.time,
         note,
       });
+      if (kind !== "transfer" && book.defaultAccounts[kind] !== null) {
+        setSource(undefined);
+        setTo(undefined);
+      }
       setFeedback({ message: "已记" + kinds[kind] + " " + money(values.amount, account.currency) });
       setAmount("");
       setReceived("");
@@ -317,6 +322,11 @@ export function QuickEntry({ book }: { book: View }) {
                   className="relative rounded-lg px-3 py-1.5 text-sm font-medium text-muted aria-pressed:text-primary"
                   onClick={() => {
                     if (kind !== k) {
+                      const nextId = initialAccountId(book, k);
+                      const next = accounts.find(a => a.id === nextId) ?? accounts[0];
+                      if (next.currency !== account.currency) setAmount("");
+                      setSource(undefined);
+                      setRate(undefined);
                       setCategory(undefined);
                       setReceived("");
                     }

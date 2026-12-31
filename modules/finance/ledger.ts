@@ -131,10 +131,8 @@ export type View = VisibleView | (ActivitySummary & Options & { pinEnabled: true
 // 总资产包含负余额，但分配图只分割正余额，避免出现负扇区或比例超过 100%。
 export function allocation(snapshot: Summary["trend"][number]) {
   const positive = snapshot.accounts.reduce((sum, item) => sum + Math.max(0, item.base), 0);
-  return snapshot.accounts
-    .map((item) => ({
-      ...item,
-      share: positive > 0 ? Math.max(item.base, 0) / positive : 0,
-    }))
-    .sort((a, b) => b.base - a.base);
+  return snapshot.accounts.map((item) => ({
+    ...item,
+    share: positive > 0 ? Math.max(item.base, 0) / positive : 0,
+  }));
 }

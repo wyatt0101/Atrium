@@ -71,7 +71,7 @@ test("Finance 密码按账号隔离，保护资产、账户管理和下载", asy
     const data = await (await call(path)).text();
     assert.doesNotMatch(data, /opening|135790|hash|blockedUntil/);
   }
-  for (const resource of ["rates", "valuations", "accounts", "reconcile"]) {
+  for (const resource of ["rates", "valuations", "accounts", "account-preferences", "reconcile"]) {
     assert.equal((await call(resource, {})).status, 403);
   }
   assert.equal((await call("accounts/1", undefined, "", 1, "abc", "DELETE")).status, 403);
@@ -98,7 +98,11 @@ test("Finance 密码按账号隔离，保护资产、账户管理和下载", asy
   assert.equal((await report(assets, 1, "another")).locked, true);
   assert.equal((await report(assets + "x")).locked, true);
   assert.equal((await call("accounts", account, assets)).status, 403);
+  const prefs = {ids:[1], defaultAccounts:{expense:1,income:null}};
+  assert.equal((await call("account-preferences", prefs, assets)).status, 403);
   const accounts = await unlock("accounts");
+  assert.equal((await call("account-preferences", prefs, accounts)).status, 200);
+  assert.equal((await report()).defaultAccounts.expense, 1);
   assert.equal((await call("accounts", { ...account, name: "另一个钱包" }, accounts)).status, 200);
   const download = await unlock("download");
   const downloadRequest = (grant: string) =>

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { convert, entryAmounts, parseDecimal, ONE, validDate, type Account, type Entry } from "@/core/finance/model";
+import { initialAccountId, convert, entryAmounts, parseDecimal, ONE, validDate, type Account, type Entry } from "@/core/finance/model";
 import { pressKey } from "./keypad";
 import { allocation, balances, cumulativeTotals, previousTotals, summary, totals } from "./ledger";
 import { treemap } from "./treemap";
@@ -87,6 +87,8 @@ test("Finance 临时账本集成", async (t) => {
   const { daily, save, options, ledger, remove } = await import("./data");
   const { api } = await import("./api");
   for (const username of ["甲", "乙"]) db.insert(users).values({ username, passwordHash: "test" }).run();
+  // 模拟升级前尚未建立偏好表的账本。
+  db.$client.exec("DROP TABLE finance_account_preferences");
   const o = options(1);
   assert.equal(o.categories.length, options(1).categories.length);
   const parent = o.categories.find((c) => c.name === "餐饮")!;
@@ -108,6 +110,39 @@ test("Finance 临时账本集成", async (t) => {
     invest = create(1, "投资", 0, "investment"),
     usd = create(1, "美元", 10000, "bank", "USD");
   const other = create(2, "不可见", 5000);
+  await t.test("账户排序、默认账户按用户保存，新增排在最后，归档或删除后取消默认", () => {
+    const ids = [cash.id, usd.id, invest.id, bank.id];
+    const prefs = { ids, defaultAccounts: { expense: invest.id, income: bank.id } };
+    save(1, "account-preferences", prefs);
+    const saved = options(1);
+    assert.equal(initialAccountId(saved, "expense"), invest.id);
+    assert.equal(initialAccountId(saved, "income"), bank.id);
+    assert.equal(initialAccountId(saved, "transfer"), saved.recentId);
+    assert.deepEqual(saved.accounts.map(a => a.id), ids);
+    assert.equal(options(2).defaultAccounts.income, null);
+    assert.deepEqual(options(2).accounts.map(a => a.id), [other.id]);
+    const report = summary(ledger(1), "2024-02", "2024-02-20");
+    for (const snapshot of report.trend) assert.deepEqual(allocation(snapshot).map(a => a.id), ids);
+    for (const invalid of [[...ids, other.id], [other.id, ...ids.slice(1)], [cash.id, ...ids.slice(0,3)], ids.slice(1)]) {
+      assert.throws(() => save(1, "account-preferences", { ...prefs, ids: invalid }));
+    }
+    assert.throws(() => save(1, "account-preferences", { ids, defaultAccounts: {expense: cash.id, income:other.id} }));
+    assert.equal(options(1).defaultAccounts.expense, invest.id);
+    save(1, "accounts", { ...invest, archived:true }, invest.id);
+    assert.equal(options(1).defaultAccounts.expense, null);
+    assert.equal(options(1).defaultAccounts.income, bank.id);
+    assert.throws(() => save(1, "account-preferences", prefs));
+    save(1, "accounts", invest, invest.id);
+    assert.equal(options(1).defaultAccounts.expense, null);
+    const added = create(1, "临时账户", 0);
+    assert.deepEqual(options(1).accounts.map(a => a.id), [...ids, added.id]);
+    save(1, "account-preferences", {ids:[...ids, added.id], defaultAccounts:{expense:added.id,income:added.id}});
+    assert.equal(options(1).defaultAccounts.income, added.id);
+    remove(1, "accounts", added.id);
+    assert.equal(options(1).defaultAccounts.income, null);
+    assert.equal(options(1).defaultAccounts.expense, null);
+    save(1, "account-preferences", {ids: [bank.id,cash.id,invest.id,usd.id], defaultAccounts:{expense:null,income:null}});
+  });
   await t.test("快速记账和编辑器校验收支、同币种转账及跨币种到账金额", () => {
     const fields = { account: bank, amount: "12.30", received: "", rate: "" };
     assert.throws(() => entryAmounts({ ...fields, kind: "expense" }), /请选择分类/);

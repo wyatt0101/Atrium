@@ -16,7 +16,7 @@ import {
   type Entry,
   type Options,
 } from "@/core/finance/model";
-import { accounts, categories, transactions, rates, valuations, settings } from "./schema";
+import { accountPreferences, accounts, categories, transactions, rates, valuations, settings } from "./schema";
 import { balances, type Ledger } from "./ledger";
 
 const starter = [
@@ -59,10 +59,42 @@ const ownedAccount = (uid: number, id: number) => and(eq(accounts.userId, uid), 
 const ownedCategory = (uid: number, id: number) => and(eq(categories.userId, uid), eq(categories.id, id));
 const ownedEntry = (uid: number, id: number) => and(eq(transactions.userId, uid), eq(transactions.id, id));
 const newest = [desc(transactions.date), desc(transactions.time), desc(transactions.id)];
+// 老账本无需重建账户表。与主题设置一样，首次使用时补建偏好表。
+let preferencesReady = false;
+function ensurePreferences() {
+  if (preferencesReady) return;
+  db.$client.exec(`CREATE TABLE IF NOT EXISTS finance_account_preferences (
+    account_id INTEGER PRIMARY KEY NOT NULL REFERENCES finance_accounts(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    default_expense INTEGER NOT NULL DEFAULT 0,
+    default_income INTEGER NOT NULL DEFAULT 0
+  )`);
+  // 兼容已有单个默认账户的本地账本。
+  if (db.$client.prepare("SELECT 1 FROM pragma_table_info('finance_account_preferences') WHERE name='is_default'").get()) {
+    db.transaction(() => db.$client.exec(`
+      ALTER TABLE finance_account_preferences RENAME COLUMN is_default TO default_expense;
+      ALTER TABLE finance_account_preferences ADD COLUMN default_income INTEGER NOT NULL DEFAULT 0;
+      UPDATE finance_account_preferences SET default_income = default_expense;
+    `));
+  }
+  preferencesReady = true;
+}
+
 export function options(uid: number): Options<Account> {
   initialize(uid);
+  ensurePreferences();
+  const rows = db.select({ account: accounts, expense: accountPreferences.defaultExpense, income: accountPreferences.defaultIncome })
+    .from(accounts)
+    .leftJoin(accountPreferences, eq(accounts.id, accountPreferences.accountId))
+    .where(eq(accounts.userId, uid))
+    .orderBy(isNull(accountPreferences.position), asc(accountPreferences.position), asc(accounts.id))
+    .all();
   return {
-    accounts: db.select().from(accounts).where(eq(accounts.userId, uid)).orderBy(asc(accounts.id)).all(),
+    accounts: rows.map(row => row.account),
+    defaultAccounts: {
+      expense: rows.find(row => row.expense && !row.account.archived)?.account.id ?? null,
+      income: rows.find(row => row.income && !row.account.archived)?.account.id ?? null,
+    },
     categories: db
       .select()
       .from(categories)
@@ -219,6 +251,9 @@ function saveAccount(uid: number, b: Fields, id?: number) {
       .get();
     if (!fx) setRate(uid, currency, opened, int(b.rate, 1, 1e9));
   }
+  if (id && style.archived) {
+    db.update(accountPreferences).set({ defaultExpense: false, defaultIncome: false }).where(eq(accountPreferences.accountId, id)).run();
+  }
   const values = { ...style, kind, currency, opening, opened };
   return id
     ? db.update(accounts).set(values).where(ownedAccount(uid, id)).returning().get()
@@ -228,6 +263,24 @@ function saveAccount(uid: number, b: Fields, id?: number) {
         .returning()
         .get();
 }
+function saveAccountPreferences(uid: number, { ids, defaultAccounts }: Fields) {
+  const rows = db.select({ id: accounts.id, archived: accounts.archived })
+    .from(accounts).where(eq(accounts.userId, uid)).all();
+  const expected = new Set(rows.map(a => a.id));
+  check(Array.isArray(ids) && ids.length === rows.length && ids.every(id => expected.delete(id)),
+    "账户有变化，请刷新后重新排序");
+  check(defaultAccounts && typeof defaultAccounts === "object" && "expense" in defaultAccounts && "income" in defaultAccounts);
+  const { expense, income } = defaultAccounts;
+  for (const id of [expense, income]) {
+    check(id === null || rows.some(a => !a.archived && a.id === id), "请选择未归档的默认账户");
+  }
+  ids.forEach((accountId, position) => {
+    const prefs = { position, defaultExpense: accountId === expense, defaultIncome: accountId === income };
+    db.insert(accountPreferences).values({ accountId, ...prefs })
+      .onConflictDoUpdate({ target: accountPreferences.accountId, set: prefs }).run();
+  });
+}
+
 function siblings(uid: number, kind: Category["kind"], parentId: number | null) {
   return and(
     eq(categories.userId, uid),
@@ -368,6 +421,7 @@ function reconcileBalance(uid: number, b: Fields) {
   });
 }
 export function save(uid: number, resource: string, b: Fields, id?: number) {
+  if (resource === "accounts" || resource === "account-preferences") ensurePreferences();
   return db.transaction(() => {
     switch (resource) {
       case "accounts":
@@ -378,7 +432,9 @@ export function save(uid: number, resource: string, b: Fields, id?: number) {
         return saveEntry(uid, b, id);
     }
     check(!id, "不支持此操作");
-    if (resource === "category-order") {
+    if (resource === "account-preferences") {
+      saveAccountPreferences(uid, b);
+    } else if (resource === "category-order") {
       reorderCategories(uid, b.ids);
     } else if (resource === "settings") {
       check(typeof b.hidden === "boolean");

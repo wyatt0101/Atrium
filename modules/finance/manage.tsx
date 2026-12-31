@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
-import { Download, History, Pencil, Plus, Scale, Trash2 } from "lucide-react";
+import { ArrowDownUp, Star, Download, History, Pencil, Plus, Scale, Trash2 } from "lucide-react";
 import { Button, Card, Input, cn } from "@/core/ui";
 import { DeleteAction } from "@/core/ui/delete-action";
+import { AccountPreferences } from "./account-preferences";
 import { AccountIcon } from "@/core/finance/account-picker";
 import { AccountTypeChoices, ColorChoices, CurrencyChoices, nextColor } from "./account-fields";
 import { FinanceDownload } from "@/core/finance/pin-ui";
@@ -313,6 +314,7 @@ function ValuationEditor({ book, a, today, close }: Props & Close & { a: Account
   );
 }
 type AccountDialog =
+  | { type: "preferences" }
   | { type: "account"; a?: Account }
   | { type: "reconcile"; a: Account }
   | { type: "valuation"; a: Account }
@@ -329,10 +331,16 @@ export function Accounts({ book, today, open }: Props & { open: (accountId: numb
           <p className="text-xs text-muted">当前总资产 · 人民币</p>
           <h2 className="mt-1 text-2xl font-semibold tabular-nums">{money(total)}</h2>
         </div>
-        <Button onClick={() => set({ type: "account" })}>
-          <Plus size={16} />
-          添加账户
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {list.length > 0 && (
+            <Button variant="soft" onClick={() => set({ type: "preferences" })}>
+              <ArrowDownUp size={16} /> 排序与默认
+            </Button>
+          )}
+          <Button onClick={() => set({ type: "account" })}>
+            <Plus size={16} /> 添加账户
+          </Button>
+        </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         {list.map(({ account: a, native, base, asOf, net }) => {
@@ -345,6 +353,12 @@ export function Accounts({ book, today, open }: Props & { open: (accountId: numb
                   <p className="text-xs text-muted">
                     {accountTypes[a.kind]} · {a.currency}
                     {a.archived && " · 已归档"}
+                    {(a.id === book.defaultAccounts.expense || a.id === book.defaultAccounts.income) && (
+                      <span className="ml-2 inline-flex items-center gap-1 text-primary"><Star size={12} fill="currentColor" />
+                        {book.defaultAccounts.expense === book.defaultAccounts.income ? "收支" :
+                          a.id === book.defaultAccounts.expense ? "支出" : "收入"}默认
+                      </span>
+                    )}
                   </p>
                 </div>
                 <Button variant="ghost" aria-label={"编辑" + a.name} onClick={() => set({ type: "account", a })}>
@@ -394,6 +408,7 @@ export function Accounts({ book, today, open }: Props & { open: (accountId: numb
           ))}
         </Card>
       )}
+      {dialog?.type === "preferences" && <AccountPreferences book={book} close={props.close} />}
       {dialog?.type === "account" && <AccountEditor {...props} a={dialog.a} />}
       {dialog?.type === "reconcile" && (
         <ReconciliationEditor
