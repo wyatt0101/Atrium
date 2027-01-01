@@ -13,7 +13,7 @@ export function arrange(tasks: WeekTask[]) {
   return arrangeSlots(blocks(tasks));
 }
 
-// 日、周视图共用。同一开始时间按时间段 ID 排列，调整时长、切换完成状态都不会交换左右位置。
+// 日、周视图共用。用时间段的自增 ID 判断安排顺序，任务创建时间和开始时间不决定左右。
 export function arrangeSlots<T extends { id: number; slotId?: number; scheduledStart: number | null; durationMin: number }>(tasks: T[]) {
   const sorted = tasks
     .flatMap((task) =>
@@ -30,19 +30,30 @@ export function arrangeSlots<T extends { id: number; slotId?: number; scheduledS
           ],
     )
     .sort((a, b) => a.start - b.start || (a.task.slotId ?? a.task.id) - (b.task.slotId ?? b.task.id));
-  let lanes: number[] = [],
-    group = 0;
-  function finish(until: number) {
-    for (let j = group; j < until; j++) sorted[j].columns = lanes.length;
+  // 先按时间划分相交组，再按安排顺序排列。新时间段必须在所有与它重叠的旧段右侧。
+  let group = 0;
+  while (group < sorted.length) {
+    let until = group + 1;
+    let end = sorted[group].end;
+    while (until < sorted.length && sorted[until].start < end) {
+      end = Math.max(end, sorted[until].end);
+      until++;
+    }
+
+    const items = sorted.slice(group, until).sort((a, b) =>
+      (a.task.slotId ?? a.task.id) - (b.task.slotId ?? b.task.id));
+    let columns = 1;
+    for (const [i, item] of items.entries()) {
+      for (let j = 0; j < i; j++) {
+        const earlier = items[j];
+        if (earlier.start < item.end && item.start < earlier.end) {
+          item.lane = Math.max(item.lane, earlier.lane + 1);
+        }
+      }
+      columns = Math.max(columns, item.lane + 1);
+    }
+    for (const item of items) item.columns = columns;
     group = until;
-    lanes = [];
   }
-  sorted.forEach((item, i) => {
-    if (lanes.every((end) => end <= item.start)) finish(i);
-    const free = lanes.findIndex((end) => end <= item.start);
-    item.lane = free < 0 ? lanes.length : free;
-    lanes[item.lane] = item.end;
-  });
-  finish(sorted.length);
   return sorted;
 }

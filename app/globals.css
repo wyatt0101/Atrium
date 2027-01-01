@@ -72,6 +72,7 @@ body > div:has(> main .week-overview) {
 .platform-nav + main:has(.week-overview) {
   min-height: 0;
   padding-block: clamp(8px, 1.6dvh, 20px);
+  padding-inline: clamp(8px, 1.5vw, 28px);
 }
 
 /* 细滚动条 */

@@ -16,7 +16,7 @@ import {
   ImageIcon,
 } from "lucide-react";
 import { cn } from "@/core/ui";
-import { addDays, formatMinutes, shortDate, weekdays, monthOf } from "../date";
+import { DAY_MINUTES, addDays, formatMinutes, shortDate, weekdays, monthOf } from "../date";
 import { arrange, blocks, type WeekTask } from "../week-layout";
 import { EditTaskButton, TaskEditor } from "./task-editor";
 import { callApi } from "./api";
@@ -34,7 +34,8 @@ const week = (date: string) => "/m/daily/week/" + date;
 const daily = (date: string) => "/m/daily/day/" + date + "/week";
 const control =
   "grid size-9 place-items-center rounded-xl text-muted hover:bg-surface-2 hover:text-foreground transition active:scale-95";
-const endTime = (end: number) => (end >= 1440 ? "24:00" : formatMinutes(end));
+const hours = DAY_MINUTES / 60;
+const endTime = (end: number) => (end >= DAY_MINUTES ? "24:00" : formatMinutes(end));
 
 
 export function WeekCalendar({ date, today, days }: { date: string; today: string; days: Day[] }) {
@@ -43,17 +44,10 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
   const first = days[0].day,
     last = days[6].day;
   const current = first <= today && today <= last;
-  const all = days.flatMap((d) => d.tasks);
+  const all = days.flatMap((d) => d.tasks).filter(t => agenda || t.scheduledStart !== null || t.slots?.length);
   const complete = all.filter((t) => t.status === "done").length;
-  const times = blocks(all).flatMap((t) =>
-    t.scheduledStart === null ? [] : [t.scheduledStart, t.scheduledStart + t.durationMin],
-  );
   const moments = days.flatMap((d) => d.memos);
-  // 给首尾标记留出空间，避免整点记录被吸顶日期栏遮挡。
-  for (const m of moments) times.push(Math.max(0, m.minute - 10), m.minute + 10);
-  const start = Math.floor(Math.min(480, ...times) / 60);
-  const end = Math.min(24, Math.ceil(Math.max(1200, ...times) / 60));
-  // 可用高度由导航、工具栏和待安排区共同决定，任务与刻度始终共用同一比例。
+  // 可用高度由导航和工具栏共同决定，任务与刻度始终共用同一比例。
   const grid = useRef<HTMLDivElement>(null);
   const [gridHeight, setGridHeight] = useState(480);
   useLayoutEffect(() => {
@@ -63,7 +57,8 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
     observer.observe(el);
     return () => observer.disconnect();
   }, [agenda]);
-  const hourHeight = gridHeight / (end - start);
+  const hourHeight = gridHeight / hours;
+  const markerGap = 10 * 60 / hourHeight; // 标记中心上下各 10px，换算成分钟。
   const tickStep = hourHeight >= 16 ? 1 : hourHeight >= 8 ? 2 : 3;
   const range =
     first.slice(0, 4) +
@@ -103,11 +98,10 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
       setPending(undefined);
     }
   }
-  const row = "grid grid-cols-[36px_repeat(7,minmax(0,1fr))] sm:grid-cols-[54px_repeat(7,minmax(0,1fr))]";
-  const hasUntimed = all.some((t) => t.scheduledStart === null);
+  const row = "grid grid-cols-[34px_repeat(7,minmax(0,1fr))] sm:grid-cols-[48px_repeat(7,minmax(0,1fr))]";
   return (
     <TaskEditor>
-    <div className={cn("mx-auto max-w-[1520px]", agenda ? "space-y-4" : "week-overview flex h-full flex-col gap-2 [&>*]:shrink-0")}>
+    <div className={cn("mx-auto", agenda ? "max-w-[1520px] space-y-4" : "week-overview max-w-[1760px] flex h-full flex-col gap-2 [&>*]:shrink-0")}>
       <div className="module-toolbar week-toolbar flex flex-wrap items-center justify-between gap-2">
         <h1 className="module-title text-lg font-semibold tracking-tight sm:text-2xl">{range}</h1>
         <div className="flex items-center gap-1 max-sm:w-full">
@@ -276,71 +270,41 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
             <div className="grid place-items-center text-muted">
               <Clock3 size={16} />
             </div>
-            {days.map(({ day, tasks, memos }, i) => (
+            {days.map(({ day }, i) => (
               <Link
                 key={day}
                 href={daily(day)}
-                className="flex flex-col items-center gap-0.5 border-l border-border/70 py-1 sm:py-2 transition hover:bg-primary/5"
+                aria-current={today === day ? "date" : undefined}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-0.5 py-1 transition-colors hover:bg-primary/5 sm:flex-row sm:gap-2 sm:py-2",
+                  today === day && "bg-primary/5",
+                )}
               >
-                <span className={cn("text-xs", i >= 5 ? "text-primary" : "text-muted")}>
-                  周{weekdays[i]}<span className="hidden md:inline"> · {tasks.length} 项</span>
-                  {memos.length > 0 && <span className="ml-1 hidden items-center gap-0.5 text-primary lg:inline-flex"><Feather size={11} />{memos.length}</span>}
+                <span className={cn("text-[11px] sm:text-xs", today === day || i >= 5 ? "text-primary" : "text-muted")}>
+                  周{weekdays[i]}
                 </span>
-                <span
-                  className={cn(
-                    "grid size-6 place-items-center rounded-lg text-sm font-semibold sm:size-7 sm:text-base",
-                    today === day && "bg-primary text-white",
-                  )}
-                >
+                <span className={cn(
+                  "grid size-6 place-items-center rounded-full text-sm font-semibold tabular-nums sm:size-7 sm:text-base",
+                  today === day && "bg-primary text-primary-foreground",
+                )}>
                   {Number(day.slice(8))}
                 </span>
               </Link>
             ))}
           </div>
-          {hasUntimed && (
-            <div className={cn(row, "thin-scroll max-h-16 shrink-0 overflow-y-auto border-b border-border")}>
-              <span className="py-2 text-center text-[10px] text-muted sm:text-xs">待安排</span>
-              {days.map(({ day, tasks }) => (
-                <div key={day} className="space-y-1 border-l border-border p-1">
-                  {tasks.some(t => t.scheduledStart === null) && (
-                    <Link href={daily(day)} className="block rounded bg-amber-400/15 py-1 text-center text-xs sm:hidden">
-                      {tasks.filter(t => t.scheduledStart === null).length}
-                    </Link>
-                  )}
-                  {tasks
-                    .filter((t) => t.scheduledStart === null)
-                    .map((t) => (
-                      <div
-                        key={t.id}
-                        title={t.title}
-                        className={cn(
-                          "relative hidden truncate rounded-lg px-2 py-1 sm:block text-xs hover:brightness-95",
-                          t.status === "done"
-                            ? "bg-success/10 text-success line-through"
-                            : "bg-amber-400/15 text-amber-700 dark:text-amber-300",
-                        )}
-                      >
-                        <Link href={daily(day)} aria-label={t.title + "，查看当天"} className="absolute inset-0" />
-                        <TaskTitle task={t} />
-                      </div>
-                    ))}
-                </div>
-              ))}
-            </div>
-          )}
-          <div ref={grid} className={cn(row, "mt-2 min-h-48 flex-1")} aria-label="本周时间轴">
+          <div ref={grid} className={cn(row, "mt-3 min-h-48 flex-1")} aria-label="本周时间轴">
             <div className="relative text-center text-[10px] text-muted tabular-nums sm:text-[11px]">
-              {Array.from({ length: end - start + 1 }, (_, i) => (
-                <span key={i} style={{ top: (100 * i) / (end - start) + "%" }}
-                  className={cn("absolute inset-x-0 -translate-y-1/2", i !== 0 && i !== end - start && (i % tickStep !== 0 || end - start - i < tickStep) && "invisible")}>
-                  {endTime((start + i) * 60)}
+              {Array.from({ length: hours / tickStep + 1 }, (_, i) => (
+                <span key={i} style={{ top: (100 * i * tickStep) / hours + "%" }}
+                  className="absolute inset-x-0 -translate-y-1/2">
+                  {endTime(i * tickStep * 60)}
                 </span>
               ))}
             </div>
             {days.map(({ day, tasks, memos }, dayIndex) => (
               <div
                 key={day}
-                className={cn("relative border-l border-border/80", day === today && "bg-primary/[.035]")}
+                className={cn("relative border-l border-border/55", day === today && "bg-primary/[.04]")}
               >
                 <Link
                   href={daily(day)}
@@ -348,25 +312,29 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
                   className="absolute inset-0 transition hover:bg-primary/[.03]"
                   style={{
                     backgroundImage:
-                      "linear-gradient(to bottom,transparent 49%,var(--border) 50%,transparent 51%,transparent calc(100% - 1px),var(--border) 0)",
-                    backgroundSize: "100% " + 100 / (end - start) + "%",
+                      "linear-gradient(to bottom, transparent calc(100% - 1px), color-mix(in srgb, var(--border) 55%, transparent) 0)",
+                    backgroundSize: "100% " + 100 / hours + "%",
                   }}
                 />
                 {memos.length > 0 && (
-                  <MemoMarkers memos={memos} pxPerMin={hourHeight / 60} weekStart={start * 60} />
+                  <MemoMarkers memos={memos} pxPerMin={hourHeight / 60} weekStart={0} />
                 )}
-                <div className={cn("pointer-events-none absolute inset-0", memos.length > 0 && "left-5")}>
+                <div className="pointer-events-none absolute inset-0">
                   {arrange(tasks).map(({ task, start: at, end: until, lane, columns }) => {
                     const pixels = (until - at) * hourHeight / 60;
+                    // 只为碰到卡片的 Moments 圆点留白，其他时段可以用满整列。
+                    const nearMemo = lane === 0 && memos.some(m =>
+                      m.minute >= at - markerGap && m.minute <= until + markerGap);
                     const time = formatMinutes(at) + " – " + endTime(until);
                     return (
                       <div
                         key={task.slotId ? "s" + task.slotId : task.id}
                         style={{
-                          top: ((at / 60 - start) * 100) / (end - start) + "%",
-                          height: ((until - at) * 100) / (60 * (end - start)) + "%",
+                          top: (at * 100) / DAY_MINUTES + "%",
+                          height: ((until - at) * 100) / DAY_MINUTES + "%",
                           left: (100 * lane) / columns + "%",
                           width: 100 / columns + "%",
+                          paddingLeft: nearMemo ? `min(19px, ${40 / columns}%)` : undefined,
                         }}
                         className="group/slot pointer-events-auto absolute min-h-[2px] px-px pb-px sm:px-0.5 hover:z-[6] focus-within:z-[6]"
                       >
@@ -374,27 +342,27 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
                         <div aria-hidden="true" className={cn(
                           "pointer-events-none absolute hidden w-max max-w-52 rounded-lg border border-border bg-surface px-3 py-2 text-xs shadow-pop group-hover/slot:block group-focus-within/slot:block",
                           dayIndex < 4 ? "left-0" : "right-0",
-                          at / 60 - start < 3 ? "top-full mt-1" : "bottom-full mb-1",
+                          at < 180 ? "top-full mt-1" : "bottom-full mb-1",
                         )}>
                           <div className="font-medium wrap-anywhere">{task.title}{task.remark && " · " + task.remark}</div>
                           <div className="mt-0.5 text-muted tabular-nums">{time}</div>
                         </div>
                         <div
                           className={cn(
-                            "h-full overflow-hidden rounded-sm border-l-[3px] text-[11px] leading-3 font-medium sm:px-1",
-                            pixels >= 20 && "pt-1",
+                            "flex h-full flex-col justify-center overflow-hidden rounded-[3px] border-l-2 text-[11px] leading-3 font-medium transition-colors sm:px-1.5",
+                            pixels >= 20 && "text-xs leading-4",
                             pixels < 14 && "text-[10px] leading-[10px]",
                             task.status === "done"
-                              ? "border-emerald-500 bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
-                              : "border-primary bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200",
+                              ? "border-success/75 bg-success/12 text-[color:color-mix(in_srgb,var(--success)_55%,var(--foreground))] group-hover/slot:bg-success/20"
+                              : "border-primary/80 bg-primary/12 text-[color:color-mix(in_srgb,var(--primary)_70%,var(--foreground))] group-hover/slot:bg-primary/20",
                           )}
                         >
-                          {pixels >= 11 && <div className="hidden items-center truncate sm:flex">
+                          {pixels >= 11 && <div className="hidden shrink-0 items-center truncate sm:flex">
                             {task.status === "done" ? "✓ " : ""}
                             <TaskTitle task={task} hideOccurrence />
                           </div>}
-                          {pixels >= 36 && (
-                            <div className="mt-1 hidden truncate text-[11px] font-normal opacity-75 sm:block">{time}</div>
+                          {pixels >= 36 && columns === 1 && (
+                            <div className="mt-0.5 hidden shrink-0 truncate text-[10px] leading-3 font-normal tabular-nums opacity-75 sm:block">{time}</div>
                           )}
                         </div>
                       </div>

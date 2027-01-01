@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   ChevronLeft,
   ChevronRight,
-  Plus,
   Wallet,
   LockKeyhole,
   LayoutDashboard,
@@ -17,7 +16,7 @@ import { MotionConfig } from "motion/react";
 import { Button, Card, cn } from "@/core/ui";
 import { useFinance } from "@/core/finance/client";
 import { EntryEditor } from "@/core/finance/editor";
-import { monthEnd, monthOffset, shanghai, validDate, type Entry } from "@/core/finance/model";
+import { monthOffset, shanghai, validDate, type Entry } from "@/core/finance/model";
 import type { View } from "./ledger";
 import { MonthGrid, type Drill } from "./charts";
 import { Statement, DaySection } from "./statement";
@@ -158,15 +157,6 @@ export function Finance({ initialTab }: { initialTab: string }) {
                 <Button variant="soft" onClick={access.lock}>
                   <LockKeyhole size={15} />
                   锁定
-                </Button>
-              )}
-              {tab !== "overview" && active && date <= today && (
-                <Button
-                  className="h-10 px-4 shadow-card sm:h-11 sm:px-5"
-                  onClick={() => add(filter.date ?? (monthly && month !== current ? monthEnd(month) : today))}
-                >
-                  <Plus size={18} />
-                  记一笔
                 </Button>
               )}
             </div>

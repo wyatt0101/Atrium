@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { weekDates } from "./date";
-import { arrange, type WeekTask } from "./week-layout";
+import { arrange, arrangeSlots, type WeekTask } from "./week-layout";
 
 test("周一至周日跨年及闰日", () => {
   const days = weekDates("2027-01-03");
@@ -49,4 +49,25 @@ test("同一时刻开始，拖长第二段超过已完成的第一段时不换�
       assert.deepEqual(arrange(input).map(x => [x.task.title, x.lane, x.columns]), [["A", 0, 2], ["B", 1, 2]]);
     }
   }
+});
+
+test("后安排的时间段始终靠右，即使它开始更早或任务更早创建", () => {
+  const first: WeekTask = { id: 9, slotId: 11, title: "A", scheduledStart: 660, durationMin: 60, status: "done" };
+  for (const scheduledStart of [635, 660, 685]) {
+    const next: WeekTask = { id: 1, slotId: 12, title: "B", scheduledStart, durationMin: 30, status: "todo" };
+    const layout = arrange([next, first]);
+    assert.equal(layout.find(x => x.task.title === "A")?.lane, 0);
+    assert.equal(layout.find(x => x.task.title === "B")?.lane, 1);
+  }
+});
+
+test("日视图新时间段排在所有重叠段右侧，独立时间段恢复全宽", () => {
+  const layout = arrangeSlots([
+    { id: 3, scheduledStart: 595, durationMin: 45 },
+    { id: 2, scheduledStart: 610, durationMin: 20 },
+    { id: 1, scheduledStart: 615, durationMin: 30 },
+    { id: 4, scheduledStart: 645, durationMin: 30 },
+  ]);
+  assert.deepEqual(layout.map(x => [x.task.id, x.lane, x.columns]),
+    [[3, 2, 3], [2, 1, 3], [1, 0, 3], [4, 0, 1]]);
 });
