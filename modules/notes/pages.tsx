@@ -19,18 +19,19 @@ export function Page({ user, slug }: ModulePageContext) {
   const note = notes.find(n => String(n.id) === slug[0]);
   const memo = note && readNote(user.id, note.id);
   const folderPath = pathName(folders, note?.folderId ?? null);
-  if (slug[0] === "new" || (memo && slug[1] === "edit"))
-    return <NoteEditor key={memo?.id ?? "new"} note={memo} folderPath={folderPath}/>;
+  const editing = slug[0] === "new" || (!!memo && slug[1] === "edit");
   const siblings = notes.filter(n => n.folderId === note?.folderId);
   const position = siblings.findIndex(n => n.id === note?.id);
   const source = "/m/notes/" + note?.id;
   const recent = [...notes].sort((a,b) => b.updatedAt - a.updatedAt).slice(0,5);
   return (
     <div className="notes-workspace mx-auto grid max-w-7xl items-start gap-5 lg:grid-cols-[minmax(18rem,32%)_minmax(0,1fr)]">
-      <aside className={`min-w-0 lg:sticky lg:top-6 lg:block ${memo ? "hidden" : ""}`}>
+      <aside className={`min-w-0 lg:sticky lg:top-6 lg:block ${memo || editing ? "hidden" : ""}`}>
         <Tree folders={folders} notes={notes} active={note} uid={user.id}/>
       </aside>
-      {memo && note ? (
+      {editing ? (
+        <NoteEditor key={memo?.id ?? "new"} note={memo} folderPath={folderPath}/>
+      ) : memo && note ? (
         <article className="min-w-0 rounded-3xl border border-border/70 bg-surface px-5 py-6 shadow-card sm:p-9 xl:p-12">
           <div className="mx-auto max-w-[42rem]">
             <Link className={action + " -ml-3 mb-3 lg:hidden"} href="/m/notes"><ArrowLeft size={16}/>目录</Link>

@@ -7,17 +7,25 @@ import { MemoEditor } from "../daily/client/memo-editor";
 import { FolderPicker, notesApi } from "./controls";
 import type { readNote } from "./data";
 
-export function NoteEditor({ note, folderPath }: {
+type EditorProps = {
   note?: ReturnType<typeof readNote>;
   folderPath: string;
-}) {
+};
+
+export function NoteEditor(props: EditorProps) {
+  // 每次从目录进入都开启独立草稿，创建目录触发的 refresh 仍保留输入。
+  const { bfcacheId } = useRouter();
+  return <NoteForm key={bfcacheId} {...props}/>;
+}
+
+function NoteForm({ note, folderPath }: EditorProps) {
   const router = useRouter();
   const [content, setContent] = useState(note?.content ?? "");
   const [mentions, setMentions] = useState(note?.mentions ?? []);
   const [folder, setFolder] = useState({ id: note?.folderId ?? null, path: folderPath });
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState("");
-  return <section className="mx-auto max-w-3xl rounded-3xl border border-border/70 bg-surface p-5 shadow-card sm:p-9">
+  return <section className="min-w-0 rounded-3xl border border-border/70 bg-surface p-5 shadow-card sm:p-9 xl:p-12">
     <h1 className="mb-4 text-xl font-semibold">{note ? "编辑笔记" : "新建笔记"}</h1>
     <MemoEditor noteFolder={folder.id}
       folderControl={<button type="button" onClick={() => setPicking(true)}
