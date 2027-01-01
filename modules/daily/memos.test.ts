@@ -155,7 +155,8 @@ test("收藏与分类升级保留旧记录，分类、收藏、分页和搜索�
     manage(1, { action: "move", kind: "note", id: extra.id, parentId: root.id });
     assert.equal(readNote(1,extra.id)?.folderId,root.id);
     assert.throws(() => manage(1, { action: "remove", id: root.id }), /移走/);
-    manage(1,{ ...draft, id:note.id, content:"编辑后" });
+    const updated = manage(1,{ ...draft, id:note.id, content:"编辑后" });
+    assert.deepEqual(updated, readNote(1, note.id));
     assert.equal(readNote(1,note.id)?.content,"编辑后");
     for (const id of [note.id,extra.id]) manage(1,{action:"deleteNote",id});
     for (const id of [folderId,root.id]) manage(1,{action:"remove",id});

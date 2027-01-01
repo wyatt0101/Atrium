@@ -17,7 +17,6 @@
   .content {
     transition: opacity 140ms ease;
   }
-  .content,
   .finance :global(.finance-enter),
   .finance dialog[open] {
     animation: appear 220ms cubic-bezier(0.2, 0.75, 0.2, 1);

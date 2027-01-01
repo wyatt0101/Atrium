@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ChevronLeft,
@@ -35,9 +35,11 @@ const tabs = {
   settings: ["设置", Settings2],
 } as const;
 
-export function Finance({ initialTab: tab }: { initialTab: string }) {
-  const router = useRouter(),
-    query = useSearchParams();
+export function Finance({ initialTab }: { initialTab: string }) {
+  const nav = useRef<HTMLElement>(null);
+  const query = useSearchParams();
+  const section = usePathname().split("/")[3] || "overview";
+  const tab = Object.hasOwn(tabs, section) ? section : initialTab;
   const today = shanghai().date,
     current = today.slice(0, 7);
   const raw = query.get("month") ?? current;
@@ -83,8 +85,13 @@ export function Finance({ initialTab: tab }: { initialTab: string }) {
   };
   const go = (section: string, m = month, f: Drill = {}) => {
     const href = link(section, m, f);
-    if (section === tab) window.history.pushState(null, "", href);
-    else router.push(href);
+    if (href !== window.location.pathname + window.location.search) {
+      window.history.pushState(null, "", href);
+      // 从页面底部的图表进入流水时，让筛选结果从头显示。
+      if (section !== tab && nav.current && nav.current.getBoundingClientRect().bottom < 0) {
+        nav.current.scrollIntoView({ block: "start" });
+      }
+    }
   };
   const open = (f: Drill) => go("transactions", f.date?.slice(0, 7) ?? month, f);
   const shift = (m: string) => go(tab, m, { account: filter.account, group: filter.group });
@@ -101,10 +108,7 @@ export function Finance({ initialTab: tab }: { initialTab: string }) {
             <div className="contents sm:flex sm:items-center sm:gap-3">
               {monthly && (
                 <div
-                  className={cn(
-                    "flex items-center gap-3",
-                    tab !== "overview" && "max-sm:order-last max-sm:w-full"
-                  )}
+                  className="flex items-center gap-3 max-sm:order-last max-sm:w-full"
                 >
                   {month !== current && (
                     <Button
@@ -168,6 +172,7 @@ export function Finance({ initialTab: tab }: { initialTab: string }) {
             </div>
           </div>
           <nav
+            ref={nav}
             aria-label="Finance 导航"
             className="segmented thin-scroll flex w-fit max-w-full items-center gap-0.5 max-sm:w-full max-sm:justify-between overflow-x-auto rounded-2xl border border-border/60 bg-surface p-1 shadow-card sm:gap-1"
           >
@@ -175,6 +180,11 @@ export function Finance({ initialTab: tab }: { initialTab: string }) {
               <Link
                 key={k}
                 href={link(k)}
+                prefetch={false}
+                onNavigate={(event) => {
+                  event.preventDefault();
+                  go(k);
+                }}
                 aria-current={k === tab ? "page" : undefined}
                 className={cn(
                   "flex shrink-0 items-center gap-2 rounded-xl px-2 py-2 text-[13px] font-medium sm:px-4 sm:py-2.5 sm:text-sm",

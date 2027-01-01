@@ -111,7 +111,9 @@ export function readNote(uid: number, id: number) {
   const row = db.select().from(entries).where(and(eq(entries.userId, uid), eq(entries.id, id))).get();
   if (!row) return;
   const minute = row.minute ?? row.createdAt.getHours()*60 + row.createdAt.getMinutes();
-  return withMentions(db.$client, uid, withImages(uid, [{ ...row, minute }], false, true), false, "note")[0];
+  const { title, content, folderId, date, updatedAt } = row;
+  const note = { id, title, content, folderId, date, minute, updatedAt: updatedAt.getTime() };
+  return withMentions(db.$client, uid, withImages(uid, [note], false, true), false, "note")[0];
 }
 
 // 文件上传完成后才在同一事务中转移归属。删除的附件回到统一的延迟清理队列。
@@ -160,5 +162,5 @@ function writeNote(uid: number, body: Record<string, unknown>) {
     : db.insert(entries).values({...values, userId: uid, date: today(), minute: now.getHours()*60+now.getMinutes()}).returning().get();
   if (ids) attach(uid, row.id, ids);
   saveMentions(db.$client, uid, row.id, content, body.mentions ?? [], "note");
-  return {id: row.id};
+  return readNote(uid, row.id)!;
 }

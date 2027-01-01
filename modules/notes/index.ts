@@ -3,13 +3,14 @@ import { ImageError } from "../daily/images";
 import { NotebookText } from "lucide-react";
 import { defineModule } from "@/core/module-types";
 import { directories, manage, recentFolders, searchNotes, NotesError } from "./data";
-import { Page } from "./pages";
+import { Layout, Page } from "./pages";
 
 export default defineModule({
   id: "notes",
   name: "Notes",
   icon: NotebookText,
   description: "写作、整理和阅读学习笔记",
+  Layout,
   Page,
   api: {
     GET(req, { user }) {

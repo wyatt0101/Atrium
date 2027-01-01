@@ -39,6 +39,8 @@ export interface PlatformModule {
   description?: string;
   /** 额外的入口：侧边栏和首页各多显示一项，指向 /m/<id>/<path>（例如 daily 的 Moments） */
   entries?: ModuleEntry[];
+  /** 在模块内切换页面时保持挂载的布局 */
+  Layout?: (props: { user: User; children: ReactNode }) => ReactNode;
   /** 模块页面，访问 /m/<id>/... 时渲染 */
   Page: (props: ModulePageContext) => ReactNode | Promise<ReactNode>;
   /** 模块接口，访问 /api/m/<id>/... 时按请求方法调用 */

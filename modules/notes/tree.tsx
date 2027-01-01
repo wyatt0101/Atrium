@@ -4,7 +4,7 @@ import { DndContext, MouseSensor, TouchSensor, closestCenter, useDraggable, useD
 import { BookOpen, ChevronRight, Ellipsis, FileText, FolderClosed, FolderOpen, FolderPlus, GripVertical, MoveRight, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/core/ui";
 import { DeleteAction } from "@/core/ui/delete-action";
 import { FolderForm, FolderPicker, Panel, btn, notesApi } from "./controls";
@@ -36,7 +36,18 @@ function Row({ item, active, menu, children }: { item: Item; active: boolean; me
   </div>;
 }
 
-export function Tree({ folders, notes, active, uid }: Props) {
+export function Directory(props: Omit<Props, "active">) {
+  const path = usePathname();
+  const id = path.split("/")[3];
+  const active = props.notes.find(note => String(note.id) === id);
+  return (
+    <aside className={cn("min-w-0 lg:sticky lg:top-6 lg:block", path !== "/m/notes" && "hidden")}>
+      <Tree {...props} active={active}/>
+    </aside>
+  );
+}
+
+function Tree({ folders, notes, active, uid }: Props) {
   const router = useRouter();
   const storage = "notes:closed:" + uid;
   const [closed, setClosed] = useState<number[]>([]);
