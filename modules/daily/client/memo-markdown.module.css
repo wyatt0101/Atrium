@@ -44,3 +44,12 @@
 .table :where(th, td) { border-bottom: 1px solid var(--border); padding: .45em .8em; white-space: nowrap; }
 .table th { background: var(--surface-2); font-weight: 600; }
 .table tbody tr:last-child td { border-bottom: 0; }
+.enlarged { font-size: 1.3em; }
+.large { font-size: 1.6em; }
+.highlight {
+  color: inherit;
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  border-radius: .16em;
+  box-decoration-break: clone;
+}
+.underline { text-underline-offset: .18em; text-decoration-thickness: .08em; }

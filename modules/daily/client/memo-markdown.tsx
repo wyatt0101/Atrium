@@ -1,6 +1,7 @@
 "use client";
 
-import { marked, type MarkedToken, type Token, type Tokens } from "marked";
+import type { MarkedToken, Token, Tokens } from "marked";
+import { memoMarkup, type AccentToken } from "../memo-markup";
 import { Fragment, memo, type ReactNode } from "react";
 import type { Mention } from "@/core/data/mentions";
 import { cn } from "@/core/ui";
@@ -64,7 +65,7 @@ export const MemoMarkdown = memo(function MemoMarkdown({ content, mentions, quer
   function render(tokens: Token[]): ReactNode {
     return tokens.map((token, i) => {
       const gap = token.type === "list_item" && i > 0 ? blankLines(tokens[i - 1].raw) : 0;
-      return <Fragment key={i}>{node(token as MarkedToken, gap)}</Fragment>;
+      return <Fragment key={i}>{node(token as MarkedToken | AccentToken, gap)}</Fragment>;
     });
   }
 
@@ -73,7 +74,7 @@ export const MemoMarkdown = memo(function MemoMarkdown({ content, mentions, quer
     return <Cell key={i} style={{ textAlign: c.align ?? "left" }}>{render(c.tokens)}</Cell>;
   }
 
-  function node(t: MarkedToken, gap: number): ReactNode {
+  function node(t: MarkedToken | AccentToken, gap: number): ReactNode {
     switch (t.type) {
       case "space": {
         const lines = blankLines(t.raw);
@@ -90,6 +91,10 @@ export const MemoMarkdown = memo(function MemoMarkdown({ content, mentions, quer
         const Heading = t.depth === 1 ? "h1" : t.depth === 2 ? "h2" : "h3";
         return <Heading>{render(t.tokens)}</Heading>;
       }
+      case "enlarged": return <span className={styles.enlarged}>{render(t.tokens)}</span>;
+      case "large": return <span className={styles.large}>{render(t.tokens)}</span>;
+      case "highlight": return <mark className={styles.highlight}>{render(t.tokens)}</mark>;
+      case "underline": return <u className={styles.underline}>{render(t.tokens)}</u>;
       case "strong": return <strong>{render(t.tokens)}</strong>;
       case "em": return <em>{render(t.tokens)}</em>;
       case "del": return <del>{render(t.tokens)}</del>;
@@ -124,7 +129,7 @@ export const MemoMarkdown = memo(function MemoMarkdown({ content, mentions, quer
 
   let body: ReactNode;
   try {
-    body = render(marked.lexer(source, { gfm: true, breaks: true }));
+    body = render(memoMarkup.lexer(source));
   } catch {
     body = text(source);
   }

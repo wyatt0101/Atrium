@@ -22,6 +22,7 @@ import { useFinance } from "@/core/finance/client";
 import type { DailyFinance } from "@/core/finance/model";
 import { cn } from "@/core/ui";
 import { DeleteAction } from "@/core/ui/delete-action";
+import { interval } from "./time-adjuster";
 import { addDays, DAY_MINUTES, formatDateLabel, formatDuration, formatMinutes, today } from "../date";
 import type { MemoEntry } from "../data";
 import type { QuickTask, TaskSlot } from "../schema";
@@ -329,10 +330,10 @@ export function DayBoard({
       <DragOverlay dropAnimation={preview ? null : undefined}>
         {dragging && (
           <motion.div initial={{ scale: 1, rotate: 0 }} animate={{ scale: 1.04, rotate: -2 }} className="cursor-grabbing">
-            {drag?.from === "timeline" ? (
+            {preview || drag?.from === "timeline" ? (
               <div className="rounded-xl border-l-[3px] border-primary bg-primary px-2.5 py-1.5 text-xs text-primary-foreground shadow-pop">
                 <p className="truncate font-medium">{dragging.title}</p>
-                <p className="opacity-80">{preview ? `${formatMinutes(preview.start)} – ${formatMinutes(preview.start + preview.duration)}` : "拖到目标分组"}</p>
+                <p className="opacity-80">{preview ? interval(preview.start, preview.duration) : "拖到目标分组"}</p>
               </div>
             ) : (
               <TileView task={dragging} date={date} minutes={defaultMinutes(dragging)} overlay />

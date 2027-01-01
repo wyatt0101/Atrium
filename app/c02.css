@@ -83,8 +83,9 @@
     content: "";
     position: absolute;
     inset: 0 0 0 auto;
-    width: 66%;
-    background: url("./editorial.svg") right center / cover no-repeat;
+    /* 宽屏上限制插画放大幅度，给太阳和帆船上下留白。 */
+    width: min(70%, 716px);
+    background: url("./editorial.svg") right 42% / cover no-repeat;
     mask-image: linear-gradient(90deg, transparent 3%, #0002 23%, #000 50%);
   }
   .home-banner { container-type: inline-size; }

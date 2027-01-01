@@ -134,14 +134,9 @@ export function Timeline(props: Props) {
             <motion.div
               layout
               transition={{ type: "spring", stiffness: 600, damping: 40 }}
-              className="pointer-events-none absolute inset-x-0 z-10 rounded-md border border-dashed border-primary bg-primary/10 text-xs font-medium text-primary"
+              className="pointer-events-none absolute inset-x-0 z-10 rounded-md border border-dashed border-primary bg-primary/10"
               style={{ top: preview.start * PX_PER_MIN, height: preview.duration * PX_PER_MIN }}
-            >
-              <span className={cn("absolute left-0 whitespace-nowrap rounded-md bg-primary px-2 py-1 text-primary-foreground tabular-nums",
-                preview.start < 30 ? "top-full" : "bottom-full")}>
-                {interval(preview.start, preview.duration)}
-              </span>
-            </motion.div>
+            />
           )}
         </div>
 
