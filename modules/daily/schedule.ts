@@ -168,7 +168,7 @@ export function changeSlot(userId: number, input: Record<string, unknown>) {
       task = tx.select().from(tasks).where(scope).get();
       if (!task) throw new ScheduleError("找不到任务");
       if (task.plannedDate !== date) {
-        if (!(action === "add" || auto) || date !== today() || !task.plannedDate || task.plannedDate >= date || task.status !== "todo")
+        if (!(action === "add" || auto) || date !== today() || (task.plannedDate !== null && task.plannedDate >= date) || task.status !== "todo")
           throw new ScheduleError("任务日期已变化，请刷新");
         applyTaskSchedule(task, { plannedDate: date });
         task = tx.update(tasks).set({ plannedDate: date, quickId: null }).where(scope).returning().get();

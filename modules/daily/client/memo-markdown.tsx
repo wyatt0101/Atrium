@@ -5,6 +5,10 @@ import { memoMarkup, type AccentToken } from "../memo-markup";
 import { Fragment, memo, type ReactNode } from "react";
 import type { Mention } from "@/core/data/mentions";
 import { cn } from "@/core/ui";
+import { NotePhoto } from "../../notes/note-photos";
+import { imageMarker } from "../../notes/inline-images";
+import type { Photo } from "./photo-picker";
+import { MemoGallery } from "./memo-gallery";
 import { WorkMention } from "./work-mention";
 import styles from "./memo-markdown.module.css";
 
@@ -13,6 +17,7 @@ type Props = {
   mentions: Mention[];
   query?: string;
   passive?: boolean;
+  notePhotos?: Photo[];
   className?: string;
 };
 
@@ -43,7 +48,9 @@ function highlight(text: string, query: string) {
 }
 
 // 仅把明确支持的语法转成 React 元素。HTML 和远程图片语法按文字展示。
-export const MemoMarkdown = memo(function MemoMarkdown({ content, mentions, query = "", passive, className }: Props) {
+export const MemoMarkdown = memo(function MemoMarkdown({ content, mentions, query = "", passive, className, notePhotos }: Props) {
+  const images = notePhotos?.flatMap(photo => photo.saved ? [photo.saved] : []) ?? [];
+  const placed = new Set<string>();
   const { source, prefix } = protect(content, mentions);
   const marker = new RegExp(prefix + "(\\d+)\uE002", "g");
   function text(value: string, literal = false) {
@@ -83,7 +90,13 @@ export const MemoMarkdown = memo(function MemoMarkdown({ content, mentions, quer
       case "def": return null;
       case "text": return t.tokens ? render(t.tokens) : text(t.text);
       case "escape": return text(t.text);
-      case "html": case "image": return text(t.raw, true);
+      case "html": return text(t.raw, true);
+      case "image": {
+        const photo = notePhotos?.find((_, i) => t.raw === imageMarker(i));
+        if (!photo) return text(t.raw, true);
+        placed.add(photo.key);
+        return <NotePhoto photo={photo} images={images}/>;
+      }
       case "br": return <br />;
       case "hr": return <hr />;
       case "paragraph": return <p>{render(t.tokens)}</p>;
@@ -103,7 +116,7 @@ export const MemoMarkdown = memo(function MemoMarkdown({ content, mentions, quer
       case "code": return <pre><code>{text(t.text, true)}</code></pre>;
       case "link": {
         const label = render(t.tokens);
-        if (passive || t.raw.includes(prefix) || !/^(https?:\/\/|mailto:)/i.test(t.href)) return label;
+        if (passive || (notePhotos && t.raw.includes("![图片](图")) || t.raw.includes(prefix) || !/^(https?:\/\/|mailto:)/i.test(t.href)) return label;
         return <a href={t.href} title={t.title ?? undefined} target="_blank" rel="noopener noreferrer">{label}</a>;
       }
       case "list": return t.ordered
@@ -131,7 +144,14 @@ export const MemoMarkdown = memo(function MemoMarkdown({ content, mentions, quer
   try {
     body = render(memoMarkup.lexer(source));
   } catch {
+    placed.clear();
     body = text(source);
   }
-  return <div className={cn(styles.body, className)}>{body}</div>;
+  const remaining = notePhotos?.filter(photo => !placed.has(photo.key));
+  return <>
+    <div className={cn(styles.body, className)}>{body}</div>
+    {!!remaining?.length && <MemoGallery images={remaining.flatMap(p => p.saved ? [p.saved] : [])}/>}
+    {remaining?.filter(photo => !photo.saved).map(photo =>
+      <NotePhoto key={photo.key} photo={photo} images={images}/>)}
+  </>;
 });

@@ -629,7 +629,7 @@ function RecentWeek({ recent, day }: { recent: Recent; day: string }) {
     <section aria-labelledby="recent-week" className="@container space-y-3 pt-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-baseline gap-3">
-          <h2 id="recent-week" className="module-title text-base! font-semibold tracking-tight sm:text-lg!">最近七天</h2>
+          <h2 id="recent-week" className="module-title text-lg! font-semibold tracking-tight sm:text-xl!">最近七天</h2>
           <span className={meta}><time dateTime={start}>{label(start)}</time> – <time dateTime={day}>{label(day)}</time></span>
         </div>
         <Link className={smallLink} href="/m/review?period=week">周回顾 <ArrowUpRight size={14}/></Link>

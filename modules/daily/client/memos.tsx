@@ -484,7 +484,9 @@ function MomentBody({ memo, query, open }: { memo: MemoEntry; query: string; ope
   }, []);
 
   const full = expanded || !!query;
-  const more = overflow || memo.images.length > 4;
+  const hasImages = memo.images.length > 0;
+  const more = overflow || hasImages;
+  const expandLabel = overflow ? (hasImages ? "展开全文和图片" : "展开全文") : "展开图片";
   function toggle() {
     if (full && preview.current && preview.current.getBoundingClientRect().top < 48) {
       preview.current.scrollIntoView({ block: "start" });
@@ -509,11 +511,14 @@ function MomentBody({ memo, query, open }: { memo: MemoEntry; query: string; ope
             className="text-[15px] leading-[26px]"/>}
         </div>
       </div>
-      <MemoGallery images={memo.images} strip={!full}/>
+      {hasImages && <div id={`moment-images-${memo.id}`}>
+        <MemoGallery images={memo.images} strip={!full}/>
+      </div>}
       {more && !query && (
-        <button type="button" aria-expanded={full} aria-controls={`moment-body-${memo.id}`} onClick={toggle}
+        <button type="button" aria-expanded={full} onClick={toggle}
+          aria-controls={`moment-body-${memo.id}` + (hasImages ? ` moment-images-${memo.id}` : "")}
           className="mt-1 inline-flex min-h-7 items-center gap-1 text-xs font-medium text-primary hover:underline">
-          {full ? "收起" : overflow ? "展开全文" : "展开全部图片"}
+          {full ? "收起" : expandLabel}
           <ChevronDown size={13} className={cn("transition-transform", full && "rotate-180")}/>
         </button>
       )}

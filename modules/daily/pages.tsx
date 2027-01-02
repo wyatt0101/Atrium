@@ -1,10 +1,10 @@
 // 「Daily」模块的页面入口：按 slug 分发到各个视图
-//   /m/daily                  日历（本月）+ 任务池
+//   /m/daily                  日历（本月）
 //   /m/daily/month/<YYYY-MM>  日历（指定月份）
 //   /m/daily/week/<YYYY-MM-DD> 指定日期所在周
 //   /m/daily/memos/photos 照片墙，支持 month 和 page 查询参数
 //   /m/daily/day/<YYYY-MM-DD> 某一天：任务方块 + 时刻表
-//   /m/daily/inbox            （旧地址）任务池已合并进日历页右侧
+//   /m/daily/inbox            （旧地址）转到日历
 //   /m/daily/memos            Moments（随手记）时间线
 import { notFound, redirect } from "next/navigation";
 import type { ModulePageContext } from "@/core/module-types";
@@ -34,7 +34,7 @@ export async function Page({ slug, user, searchParams }: ModulePageContext) {
       return <DayView userId={user.id} date={slug[1]} fromWeek={slug[2] === "week"} />;
     case "review": // 旧地址：总结已合并进每天的页面
       redirect(`/m/daily/day/${isDateString(slug[1]) ? slug[1] : t}`);
-    case "inbox": // 旧地址：任务池已合并进日历页
+    case "inbox": // 旧地址：转到日历
       redirect("/m/daily");
     case "memos":
       if (slug[1] === "photos") {

@@ -22,26 +22,17 @@ const occurrence = sql<number | null>`case when daily_tasks.quick_id is not null
       (previous.planned_date = daily_tasks.planned_date and previous.id <= daily_tasks.id))
 ) end`;
 
-/** 任务池：还没排进任何一天的未完成任务 */
-export function listInbox(userId: number) {
-  return withTaskMentions(db.$client, userId, db
-    .select()
-    .from(dailyTasks)
-    .where(and(eq(dailyTasks.userId, userId), isNull(dailyTasks.plannedDate), eq(dailyTasks.status, "todo")))
-    .orderBy(desc(dailyTasks.id))
-    .all());
-}
-
 /**
  * 某天的计划：排在这天的任务 + 这天完成的任务。
  * 如果是今天，还会带上以前没做完、还没处理的任务（顺延过来的）。
  */
 export function listDayTasks(userId: number, date: string) {
-  // 已完成的任务归到它计划的那天（从任务池直接完成的会记到完成当天）
   const planned =
     date === today()
       ? or(
           eq(dailyTasks.plannedDate, date),
+          // 旧版未指定日期的任务随今天的待办一起显示，排期或完成时再确定日期。
+          and(isNull(dailyTasks.plannedDate), eq(dailyTasks.status, "todo")),
           // 常用任务每天独立，昨天的未完成段保留在昨天。
           and(isNull(dailyTasks.quickId), eq(dailyTasks.status, "todo"), lt(dailyTasks.plannedDate, date)),
         )
@@ -62,7 +53,7 @@ export function getTask(userId: number, id: number) {
     .get();
 }
 
-export function createTask(userId: number, title: string, plannedDate: string | null, mentions?: unknown) {
+export function createTask(userId: number, title: string, plannedDate: string, mentions?: unknown) {
   return db.transaction((tx) => {
     const task = tx.insert(dailyTasks).values({ userId, title, plannedDate, durationMin: DEFAULT_MINUTES }).returning().get();
     saveMentions(db.$client, userId, task.id, title, mentions ?? [], "task");
@@ -74,7 +65,7 @@ export type TaskPatch = {
   remark?: unknown;
   mentions?: unknown;
   title?: string;
-  plannedDate?: string | null;
+  plannedDate?: string;
   status?: "todo" | "done";
   scheduledStart?: number | null;
   durationMin?: number;
@@ -102,7 +93,6 @@ export function updateTask(userId: number, id: number, patch: TaskPatch): Task |
     values.status = patch.status;
     if (patch.status === "done") {
       values.doneAt = new Date();
-      // 从任务池直接完成的任务，记到今天
       if (task.plannedDate === null && patch.plannedDate === undefined) values.plannedDate = today();
     } else {
       values.doneAt = null;

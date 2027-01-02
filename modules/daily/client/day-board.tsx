@@ -14,7 +14,7 @@ import {
   type DragMoveEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { ArrowRight, Check, CircleAlert, Undo2, ChevronDown, CircleCheck, Clock, Ellipsis, GripVertical, Inbox, ListTodo, Trash2 } from "lucide-react";
+import { ArrowRight, Check, CircleAlert, Undo2, ChevronDown, CircleCheck, Clock, Ellipsis, GripVertical, ListTodo, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -127,7 +127,7 @@ export function DayBoard({
 
   // 完成顺延过来的任务时，把它归到这一天
   const markDone = (t: Task) =>
-    update(t.id, { status: "done", ...(t.plannedDate !== null && t.plannedDate < date ? { plannedDate: date } : {}) });
+    update(t.id, { status: "done", ...((t.plannedDate === null || t.plannedDate < date) ? { plannedDate: date } : {}) });
 
   const act = (fn: () => Promise<unknown>) => fn().then(() => router.refresh(), () => router.refresh());
   const defaultMinutes = (task: Task) => shortcuts.find(q => q.id === task.quickId)?.durationMin ?? DEFAULT_MINUTES;
@@ -139,10 +139,6 @@ export function DayBoard({
     tomorrow: (t) => {
       setTasks((list) => list.filter((x) => x.id !== t.id));
       act(() => callApi(`/tasks/${t.id}`, "PATCH", { plannedDate: addDays(date > today() ? date : today(), 1) }));
-    },
-    toInbox: (t) => {
-      setTasks((list) => list.filter((x) => x.id !== t.id));
-      act(() => callApi(`/tasks/${t.id}`, "PATCH", { plannedDate: null }));
     },
     remove: async (t) => {
       await callApi(`/tasks/${t.id}`, "DELETE");
@@ -366,7 +362,6 @@ type TileActions = {
   saving: boolean;
   toggle: (t: Task) => void;
   tomorrow: (t: Task) => void;
-  toInbox: (t: Task) => void;
   remove: (t: Task) => Promise<void>;
 };
 
@@ -592,9 +587,6 @@ function TileView({ task, date, actions, overlay, minutes }: { task: Task; minut
           <EditTaskButton task={task} className="size-10 lg:size-7" />
           <TileBtn title="移到明天" onClick={() => actions.tomorrow(task)}>
             <ArrowRight className="size-3.5" />
-          </TileBtn>
-          <TileBtn title="放回任务池" onClick={() => actions.toInbox(task)}>
-            <Inbox className="size-3.5" />
           </TileBtn>
           <DeleteAction
             title="删除"

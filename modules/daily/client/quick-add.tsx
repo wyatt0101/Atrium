@@ -1,7 +1,7 @@
 "use client";
 // 点 “+” 打开输入框：回车添加，Esc 关闭。
 // 两种打开方式：
-//   inline（默认）：按钮原地变形成输入框（日历任务池浮框里用，空间固定）
+//   inline（默认）：按钮原地变形成输入框
 //   popover：按钮不动，输入卡在按钮下方弹出，不挤压旁边的内容（当天页面用）
 import { CornerDownLeft, Plus, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";

@@ -65,14 +65,27 @@ body {
   font-family: var(--font-sans);
 }
 
-/* 周视图让时间轴填满导航和工具栏之外的空间，列表仍按内容自然滚动。 */
-body > div:has(> main .week-overview) {
-  height: var(--app-height);
+html {
+  --nav-offset: 0px;
+  scroll-padding-top: calc(var(--safe-top) + var(--nav-offset));
 }
-.platform-nav + main:has(.week-overview) {
-  min-height: 0;
+@media (width < 64rem) {
+  html { --nav-offset: var(--nav-height, 7rem); }
+  .platform-nav + main :is(.sticky.top-0, .sticky.top-12):not(.thin-scroll > .sticky) {
+    top: calc(var(--safe-top) + var(--nav-offset));
+  }
+  .platform-nav + main .sticky.top-12 {
+    top: calc(var(--safe-top) + var(--nav-offset) + 3rem);
+  }
+}
+
+/* 路由切换后旧周视图可能仍在 DOM 中。只限制时间轴自身的高度，外壳始终随内容延伸。 */
+.platform-nav + main:has(.week-overview:not([style*="display: none"])) {
   padding-block: clamp(8px, 1.6dvh, 20px);
   padding-inline: clamp(8px, 1.5vw, 28px);
+}
+.week-overview {
+  height: calc(var(--app-height) - var(--nav-offset) - 2 * clamp(8px, 1.6dvh, 20px));
 }
 
 /* 细滚动条 */

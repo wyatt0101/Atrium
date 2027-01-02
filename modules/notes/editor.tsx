@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { formatMinutes } from "../daily/date";
 import { MemoMarkdown } from "../daily/client/memo-markdown";
-import { MemoGallery } from "../daily/client/memo-gallery";
+import { noteLength } from "./inline-images";
 import { ArrowLeft, FolderOpen, Pencil } from "lucide-react";
 import { MemoEditor } from "../daily/client/memo-editor";
 import { FolderPicker, notesApi } from "./controls";
@@ -56,13 +56,14 @@ function NoteSession({ note, folderPath, initialEditing, children }: PanelProps)
         <div className="text-sm leading-relaxed text-primary wrap-anywhere">{path}</div>
         <h1 className="mt-3 text-2xl leading-snug font-semibold tracking-tight wrap-anywhere sm:text-3xl">{current.title}</h1>
         <div className="mt-4 mb-7 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-5">
-          <span className="text-xs text-muted">{current.date} · {formatMinutes(current.minute)} · {Array.from(current.content.replace(/\s/g,"")).length} 字</span>
+          <span className="text-xs text-muted">{current.date} · {formatMinutes(current.minute)} · {noteLength(current.content)} 字</span>
           <div className="flex gap-1">
             <button type="button" onClick={() => setEditing(true)} className={action + " bg-primary/8"}><Pencil size={14}/>编辑</button>
           </div>
         </div>
-        <MemoMarkdown content={current.content} mentions={current.mentions} className="text-base leading-[1.95]"/>
-        <MemoGallery images={current.images}/>
+        <MemoMarkdown content={current.content} mentions={current.mentions}
+          notePhotos={current.images.map(saved => ({ key: saved.id, saved }))} className="text-base leading-[1.95]"/>
+
         {current.folderId === note?.folderId && children}
       </div>
     </article>

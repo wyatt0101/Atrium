@@ -1,4 +1,5 @@
 import { addDays, weekDates } from "../daily/date";
+import { noteLength } from "../notes/inline-images";
 import { entries } from "../notes/schema";
 import { and, asc, between, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/core/db/client";
@@ -191,7 +192,7 @@ export function review(uid: number, range: Range) {
     const day = activity.get(row.date)!;
     day.count++;
     day.notes++;
-    noteWords += Array.from(row.content.replace(/\s/g,"")).length;
+    noteWords += noteLength(row.content);
     const root = roots.get(row.folder);
     if (!root) continue;
     const note = notes.get(root.id) ?? { name: root.name, count: 0 };

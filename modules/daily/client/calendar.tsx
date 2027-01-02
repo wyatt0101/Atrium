@@ -1,5 +1,4 @@
 "use client";
-// 月历 + 任务池：日期方块里列出当天任务；任务可以在日期之间拖动，也可以在任务池和日期之间拖动
 import {
   DndContext,
   DragOverlay,
@@ -12,16 +11,14 @@ import {
   useSensors,
   type DragEndEvent,
   type DragOverEvent,
-  type CollisionDetection,
   type DragStartEvent,
 } from "@dnd-kit/core";
 import Link from "next/link";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, GripVertical, Inbox, Minus, Move, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, ViewTransition, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, ViewTransition, type ReactNode } from "react";
 import { Button, cn } from "@/core/ui";
-import { DeleteAction } from "@/core/ui/delete-action";
 import type { CalendarTask, DayStat } from "../data";
 import { addMonths, formatMinutes, monthGrid, monthOf } from "../date";
 import { EditTaskButton, TaskEditor } from "./task-editor";
@@ -30,10 +27,7 @@ import { TaskTitle, type AddTask, useTaskTitle } from "./task-title";
 import { callApi } from "./api";
 import { saveCalendarOrigin, takeCalendarReturn } from "./back-to-calendar";
 import { dayTransition } from "./morph";
-import { QuickAdd } from "./quick-add";
-
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
-const POOL_ID = "pool";
 const PREV_ID = "prev-month";
 const NEXT_ID = "next-month";
 
@@ -67,25 +61,16 @@ function useMonthMotion(month: string, dragging: boolean) {
   return { grid, title };
 }
 
-/** 优先命中任务池（它浮在日历上方，下面的日期方块不应该抢走放置） */
-const collision: CollisionDetection = (args) => {
-  const hits = pointerWithin(args);
-  const pool = hits.find((h) => h.id === POOL_ID);
-  return pool ? [pool] : hits;
-};
-/** from：任务原来在哪天，null 表示在任务池 */
-type DragData = { task: CalendarTask; from: string | null };
+type DragData = { task: CalendarTask; from: string };
 
 export function MonthCalendar({
   today,
   initialMonth,
   initialStats,
-  initialPool,
 }: {
   today: string;
   initialMonth: string;
   initialStats: Stats;
-  initialPool: CalendarTask[];
 }) {
   const router = useRouter();
   const dndId = useId(); // 固定 id，避免 dnd-kit 生成的属性在服务端和浏览器不一致（hydration 报错）
@@ -126,13 +111,6 @@ export function MonthCalendar({
     // 以前整个清空：从某天返回时如果正看着别的月份，格子会先变空再出现，表现为“抖一下”
     setCache((c) => ({ ...c, [initialMonth]: initialStats }));
   }
-  const [pool, setPool] = useState(initialPool);
-  const [basePool, setBasePool] = useState(initialPool);
-  if (basePool !== initialPool) {
-    setBasePool(initialPool);
-    setPool(initialPool);
-  }
-
   // 翻月预取可能与拖放、勾选同时进行，过期响应不能把刚改好的任务移回原位。
   const writes = useRef(new Set<Promise<unknown>>());
   const revision = useRef(0);
@@ -219,11 +197,10 @@ export function MonthCalendar({
     });
   }
 
-  async function addTask(date: string | null, title: string, mentions: Mention[]) {
+  async function addTask(date: string, title: string, mentions: Mention[]) {
     const t = await save(callApi<CalendarTask>("/tasks", "POST", { title, mentions, plannedDate: date }));
     const task = { id: t.id, title: t.title, mentions: t.mentions, status: t.status, scheduledStart: null };
-    if (date) editDay(date, (list) => [...list, task]);
-    else setPool((p) => [task, ...p]);
+    editDay(date, (list) => [...list, task]);
   }
 
   function toggleTask(date: string, task: CalendarTask) {
@@ -232,25 +209,11 @@ export function MonthCalendar({
     save(callApi(`/tasks/${task.id}`, "PATCH", { status })).catch(resync);
   }
 
-  /** 在任务池里直接完成：记到今天 */
-  function completeFromPool(task: CalendarTask) {
-    setPool((p) => p.filter((t) => t.id !== task.id));
-    editDay(today, (list) => [...list, { ...task, status: "done" }]);
-    save(callApi(`/tasks/${task.id}`, "PATCH", { status: "done" })).catch(resync);
-  }
-
-  async function deleteFromPool(task: CalendarTask) {
-    await save(callApi(`/tasks/${task.id}`, "DELETE"));
-    setPool((p) => p.filter((t) => t.id !== task.id));
-  }
-
-  function moveTask({ task, from }: DragData, to: string | null) {
+  function moveTask({ task, from }: DragData, to: string) {
     if (from === to) return;
-    if (from) editDay(from, (list) => list.filter((t) => t.id !== task.id));
-    else setPool((p) => p.filter((t) => t.id !== task.id));
+    editDay(from, (list) => list.filter((t) => t.id !== task.id));
     const moved = { ...task, scheduledStart: null }; // 换了日期，原来的时刻表位置作废
-    if (to) editDay(to, (list) => [...list, moved]);
-    else setPool((p) => [moved, ...p]);
+    editDay(to, (list) => [...list, moved]);
     save(callApi(`/tasks/${task.id}`, "PATCH", { plannedDate: to })).catch(resync);
   }
 
@@ -291,9 +254,8 @@ export function MonthCalendar({
     const data = active ?? (e.active.data.current as DragData | undefined);
     setActive(null);
     if (!data) return;
-    const over = e.over?.data.current as { date?: string; pool?: boolean } | undefined;
+    const over = e.over?.data.current as { date?: string } | undefined;
     if (over?.date) moveTask(data, over.date);
-    else if (over?.pool) moveTask(data, null);
   }
 
   function onDragCancel() {
@@ -316,9 +278,8 @@ export function MonthCalendar({
         const { title, mentions, remark } = await save(request);
         const rename = (list: CalendarTask[]) => list.map((t) => t.id === id ? { ...t, title, mentions, remark } : t);
         if (date) editDay(date, rename);
-        else setPool(rename);
       }}>
-      <DndContext id={dndId} sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={onDragCancel}>
+      <DndContext id={dndId} sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={onDragCancel}>
         <div className="space-y-3 sm:space-y-5">
           {/* 吸顶：月份标题、汇总和星期行，往下滚动时保持在窗口顶部 */}
           <div ref={header} className="sticky top-0 z-30 -mx-4 space-y-2 border-b border-border/60 bg-background/85 px-4 pt-1 sm:space-y-3 sm:pt-3 pb-2.5 backdrop-blur-md md:-mx-10 md:px-10">
@@ -379,7 +340,7 @@ export function MonthCalendar({
                   <Legend className="border-primary bg-primary/15">已安排</Legend>
                   <Legend className="border-success bg-success">已完成</Legend>
                 </span>
-                <span className="ml-2 hidden text-xs 2xl:inline">· ← → 切换月份 · 拖动任务到其他日期，停在 ◀ ▶ 上可跨月 · P 键开关任务池</span>
+                <span className="ml-2 hidden text-xs 2xl:inline">· ← → 切换月份 · 拖动任务到其他日期，停在 ◀ ▶ 上可跨月</span>
               </p>
               <Link href={"/m/daily/week/" + (month === monthOf(today) ? today : month + "-01")} className="shrink-0 rounded-xl bg-primary/10 px-3 py-2 text-xs font-medium text-primary transition hover:bg-primary/20 active:scale-95 sm:text-sm">周视图</Link>
             </div>
@@ -414,16 +375,6 @@ export function MonthCalendar({
             </div>
           </div>
         </div>
-
-        <FloatingPool
-          pool={pool}
-          draggingFromCalendar={!!active && active.from !== null}
-          draggingFromPool={!!active && active.from === null}
-          draggingId={active?.task.id ?? null}
-          onAdd={(...args) => addTask(null, ...args)}
-          onComplete={completeFromPool}
-          onDelete={deleteFromPool}
-        />
 
         <DragOverlay dropAnimation={null}>{active && <TaskChip task={active.task} />}</DragOverlay>
       </DndContext>
@@ -669,299 +620,6 @@ function CellAdd({ align, onAdd, onClose }: { align: "left" | "right"; onAdd: Ad
       <p className="px-2 pb-0.5 text-[10px] text-muted">回车添加 · @ 关联作品</p>
       {picker.panel}
     </motion.form>
-  );
-}
-
-// 浮框的偏好（是否收起、位置）存在浏览器里，换页面、刷新后保留
-const PREF_EVENT = "daily-pool-pref";
-function readPref<T>(key: string, fallback: T): T {
-  try {
-    const v = localStorage.getItem(key);
-    return v === null ? fallback : (JSON.parse(v) as T);
-  } catch {
-    return fallback;
-  }
-}
-function writePref(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
-  window.dispatchEvent(new Event(PREF_EVENT));
-}
-function subscribePref(cb: () => void) {
-  window.addEventListener(PREF_EVENT, cb);
-  window.addEventListener("storage", cb);
-  return () => {
-    window.removeEventListener(PREF_EVENT, cb);
-    window.removeEventListener("storage", cb);
-  };
-}
-
-const subscribeNothing = () => () => {};
-
-type PoolPos = { right: number; bottom: number };
-const EDGE = 16; // 离窗口边缘至少 16px
-const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), Math.max(min, max));
-function localStorageRaw(key: string) {
-  try {
-    return localStorage.getItem(key) ?? "";
-  } catch {
-    return "";
-  }
-}
-function parsePos(raw: string): PoolPos {
-  try {
-    const p = JSON.parse(raw) as Partial<PoolPos>;
-    if (typeof p.right === "number" && typeof p.bottom === "number") return { right: p.right, bottom: p.bottom };
-  } catch {}
-  return { right: 24, bottom: 24 }; // 默认右下角
-}
-
-/** 浮在日历上方的任务池：拖标题栏移动位置，可收起成小胶囊（P 键切换） */
-function FloatingPool({
-  pool,
-  draggingFromCalendar,
-  draggingFromPool,
-  draggingId,
-  onAdd,
-  onComplete,
-  onDelete,
-}: {
-  pool: CalendarTask[];
-  draggingFromCalendar: boolean;
-  draggingFromPool: boolean;
-  draggingId: number | null;
-  onAdd: AddTask;
-  onComplete: (t: CalendarTask) => void;
-  onDelete: (t: CalendarTask) => Promise<void>;
-}) {
-  const collapsed = useSyncExternalStore(subscribePref, () => readPref("daily.pool.collapsed", false), () => false);
-  const setCollapsed = (v: boolean) => writePref("daily.pool.collapsed", v);
-  const { setNodeRef, isOver } = useDroppable({ id: POOL_ID, data: { pool: true }, disabled: draggingFromPool });
-
-  // 小屏任务池排在月历下方，避免遮挡日期。宽屏沿用可拖动的浮框。
-  // 位置：离窗口右边、下边的距离。
-  // 注意：必须用 right/bottom 定位，不能用 transform 平移——dnd-kit 计算放置区位置时会忽略 transform，
-  // 用 transform 移动后，它还以为任务池在原来的右下角，日历任务就拖不回来了。
-  const storedPos = useSyncExternalStore(subscribePref, () => localStorageRaw("daily.pool.pos"), () => "");
-  const pos = parsePos(storedPos);
-  const panelRef = useRef<HTMLDivElement | null>(null);
-  const moved = useRef(false); // 刚拖动过浮框，就不要把这次松手当成点击
-
-  const hydrated = useSyncExternalStore(subscribeNothing, () => true, () => false);
-  const releaseMove = useRef<(() => void) | null>(null);
-
-  // 胶囊展开、任务数变化或窗口缩小后，保证整个面板仍可触及。
-  useLayoutEffect(() => {
-    const el = panelRef.current;
-    if (!el) return;
-    const fit = () => {
-      if (getComputedStyle(el).position !== "fixed") return;
-      el.style.right = `${clamp(pos.right, EDGE, window.innerWidth - el.offsetWidth - EDGE)}px`;
-      el.style.bottom = `${clamp(pos.bottom, EDGE, window.innerHeight - el.offsetHeight - EDGE)}px`;
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(el);
-    window.addEventListener("resize", fit);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", fit);
-      releaseMove.current?.();
-    };
-  }, [hydrated, pos.right, pos.bottom, collapsed]);
-
-  function startMove(e: React.PointerEvent) {
-    if (e.button !== 0) return;
-    const el = panelRef.current;
-    if (!el || getComputedStyle(el).position !== "fixed") return;
-    releaseMove.current?.();
-    const { width, height, right, bottom } = el.getBoundingClientRect();
-    const start = { x: e.clientX, y: e.clientY, right: window.innerWidth - right, bottom: window.innerHeight - bottom };
-    let last: PoolPos = start;
-    moved.current = false;
-    const onMove = (ev: PointerEvent) => {
-      const dx = ev.clientX - start.x;
-      const dy = ev.clientY - start.y;
-      if (!moved.current && Math.hypot(dx, dy) < 4) return;
-      moved.current = true;
-      last = {
-        right: clamp(start.right - dx, EDGE, window.innerWidth - width - EDGE),
-        bottom: clamp(start.bottom - dy, EDGE, window.innerHeight - height - EDGE),
-      };
-      // 拖动过程中直接改 DOM 样式，不触发 React 重渲染：
-      // 里面的任务有 layout 动画，重渲染时会把“浮框移动”当成布局变化，用弹簧慢慢追，看起来就跟不上
-      el.style.right = `${last.right}px`;
-      el.style.bottom = `${last.bottom}px`;
-    };
-    const onUp = () => {
-      releaseMove.current?.();
-      if (moved.current) writePref("daily.pool.pos", last);
-      setTimeout(() => (moved.current = false), 0);
-    };
-    const controller = new AbortController();
-    releaseMove.current = () => controller.abort();
-    const { signal } = controller;
-    window.addEventListener("pointermove", onMove, { signal });
-    window.addEventListener("pointerup", onUp, { signal });
-    window.addEventListener("pointercancel", onUp, { signal });
-    window.addEventListener("blur", onUp, { signal });
-  }
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      const t = e.target as HTMLElement;
-      if (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)) return;
-      if (!e.repeat && !draggingFromPool && !draggingFromCalendar && e.key.toLowerCase() === "p" && !e.metaKey && !e.ctrlKey && !e.altKey) writePref("daily.pool.collapsed", !readPref("daily.pool.collapsed", false));
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [draggingFromPool, draggingFromCalendar]);
-
-  // 水合后按本机保存的位置直接显示，避免先在默认位置闪现。
-  if (!hydrated) return null;
-
-  const dropHint = draggingFromCalendar && (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className={cn(
-        "pointer-events-none absolute inset-0 flex items-center justify-center rounded-[inherit] border-2 border-dashed bg-surface/85 text-sm font-medium backdrop-blur-[2px]",
-        isOver ? "border-accent text-amber-600 dark:text-amber-300" : "border-accent/40 text-muted",
-      )}
-    >
-      {collapsed ? "放回" : "拖到这里，放回任务池"}
-    </motion.div>
-  );
-
-  return (
-    <>
-      <motion.div
-        ref={(el) => {
-          setNodeRef(el);
-          panelRef.current = el;
-        }}
-        initial={false}
-        animate={{ opacity: draggingFromPool ? 0.3 : 1 }}
-        transition={POPOVER}
-        className={cn(
-          "relative mt-4 border shadow-card max-lg:inset-auto! lg:fixed lg:z-40 lg:mt-0 lg:shadow-pop lg:backdrop-blur-md",
-          "border-accent/40 bg-surface/90",
-          collapsed ? "w-fit rounded-full" : "w-full rounded-2xl lg:w-72",
-          draggingFromPool && "pointer-events-none",
-          draggingFromCalendar && isOver && "ring-4 ring-accent/30",
-        )}
-      >
-        <AnimatePresence initial={false}>
-          {collapsed ? (
-            <motion.button
-              key="pill"
-              type="button"
-              initial={{ opacity: 0.45, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={POPOVER}
-              onPointerDown={startMove}
-              onClick={() => !moved.current && setCollapsed(false)}
-              title="展开任务池（P）"
-              className="flex origin-top-left lg:origin-bottom-right lg:touch-none cursor-pointer items-center gap-2 rounded-full py-2 pr-4 pl-2 text-sm font-medium"
-            >
-              <span className="flex size-7 items-center justify-center rounded-full bg-accent/20 text-amber-600 dark:text-amber-300">
-                <Inbox className="size-4" />
-              </span>
-              任务池
-              <span className="rounded-full bg-accent/20 px-2 py-0.5 text-xs text-amber-700 tabular-nums dark:text-amber-300">{pool.length}</span>
-            </motion.button>
-          ) : (
-            <motion.div
-              key="panel"
-              initial={{ opacity: 0.45, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={POPOVER}
-              className="flex origin-top-left lg:origin-bottom-right max-h-[min(32rem,70svh)] flex-col"
-            >
-              {/* 标题栏：按住拖动整个浮框 */}
-              <div
-                onPointerDown={startMove}
-                className="flex items-center lg:cursor-move lg:touch-none gap-2.5 border-b border-accent/20 px-4 py-3 select-none"
-              >
-                <span className="flex size-7 items-center justify-center rounded-lg bg-accent/15 text-amber-600 dark:text-amber-300">
-                  <Inbox className="size-4" />
-                </span>
-                <h2 className="text-sm font-semibold">任务池</h2>
-                <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-amber-700 tabular-nums dark:text-amber-300">{pool.length}</span>
-                <Move className="ml-auto hidden size-3.5 text-muted/60 lg:block" />
-                <button
-                  type="button"
-                  title="收起（P）"
-                  aria-label="收起任务池"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={() => setCollapsed(true)}
-                  className="rounded-lg p-1 text-muted transition hover:bg-surface-2 hover:text-foreground max-lg:ml-auto max-lg:p-2"
-                >
-                  <Minus className="size-4" />
-                </button>
-              </div>
-              <div className="thin-scroll flex min-h-0 flex-col gap-3 overflow-y-auto p-4">
-                <p className="text-xs text-muted">想到就先丢进来，再拖到日历的某一天</p>
-                <QuickAdd label="添加到任务池" placeholder="想到要做的事…" onAdd={onAdd} />
-                {pool.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-border py-6 text-center text-xs text-muted">任务池是空的</p>
-                ) : (
-                  <ul className="space-y-1.5">
-                    <AnimatePresence initial={false} mode="popLayout">
-                      {pool.map((t, i) => (
-                        <PoolItem key={t.id} index={i} task={t} hidden={t.id === draggingId} onComplete={() => onComplete(t)} onDelete={() => onDelete(t)} />
-                      ))}
-                    </AnimatePresence>
-                  </ul>
-                )}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-        <AnimatePresence>{dropHint}</AnimatePresence>
-      </motion.div>
-    </>
-  );
-}
-
-function PoolItem({ index, task, hidden, onComplete, onDelete }: { index: number; task: CalendarTask; hidden: boolean; onComplete: () => void; onDelete: () => Promise<void> }) {
-  const { setNodeRef, listeners, attributes } = useDraggable({ id: `pool-${task.id}`, data: { task, from: null } satisfies DragData });
-  return (
-    <motion.li
-      ref={setNodeRef}
-      {...listeners}
-      {...attributes}
-      layout
-      layoutDependency={index}
-      initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: hidden ? 0.3 : 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.98, pointerEvents: "none", transition: { duration: 0.11 } }}
-      transition={{ type: "spring", stiffness: 500, damping: 36 }}
-      className="group flex cursor-grab items-center gap-2 rounded-xl border border-border/70 bg-surface px-2.5 py-2 text-sm shadow-sm outline-none transition-shadow hover:shadow-pop active:cursor-grabbing"
-    >
-      <button
-        type="button"
-        aria-label="标记为完成"
-        title="完成（记到今天）"
-        onClick={onComplete}
-        className="flex size-4 shrink-0 items-center justify-center rounded-full border-2 border-border transition hover:border-success hover:bg-success/10"
-      />
-      <span className="min-w-0 flex-1 truncate"><TaskTitle task={task} hideOccurrence /></span>
-      <EditTaskButton task={task} className="size-8 sm:size-5 pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100" />
-      <DeleteAction
-        aria-label="删除"
-        title="删除"
-        heading="删除任务？"
-        subject={task.title}
-        onDelete={onDelete}
-        className="rounded-md p-2 text-muted transition sm:p-0.5 pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-danger"
-      >
-        <Trash2 className="size-3.5" />
-      </DeleteAction>
-      <GripVertical className="size-3.5 shrink-0 text-muted/50" />
-    </motion.li>
   );
 }
 

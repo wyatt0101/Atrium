@@ -6,7 +6,7 @@ import { modules } from "@/modules.config";
 import { getTheme } from "@/core/db/theme";
 import { Brand } from "@/core/ui/brand";
 import { Appearance } from "./appearance";
-import { NavLink } from "./sidebar-nav";
+import { NavLink, PlatformNav } from "./sidebar-nav";
 
 // Moments 是 Daily 的子入口，展开后单独排序。未指定的入口按注册顺序排在最后。
 const order = ["/m/daily", "/m/finance", "/m/daily/memos", "/m/notes", "/m/library"];
@@ -45,7 +45,7 @@ async function UserBadge() {
 export default function PlatformLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-(--app-height) flex-col lg:flex-row">
-      <aside className="platform-nav relative flex shrink-0 flex-col border-b border-border bg-surface lg:sticky lg:top-(--safe-top) lg:h-(--app-height) lg:w-60 lg:border-r lg:border-b-0">
+      <PlatformNav>
         <div className="flex items-center justify-between px-5 py-4">
           <Brand />
           <div className="-my-1 -mr-2 flex items-center gap-2 lg:hidden">
@@ -77,7 +77,7 @@ export default function PlatformLayout({ children }: LayoutProps<"/">) {
           </Suspense>
           <Logout />
         </div>
-      </aside>
+      </PlatformNav>
       <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8">{children}</main>
     </div>
   );

@@ -43,7 +43,7 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
 - better-sqlite3 是同步执行的。在调用 `cookies()` 或 `connection()` 这类请求期 API 之前查询的数据，会在预渲染时就被固定下来。模块页面是在 `requireUser()` 之后才渲染的，所以没有这个问题
 - `PageProps<"/...">`、`LayoutProps`、`RouteContext<"/...">` 都是全局类型，由 `next typegen` 生成
 - 写 Next 相关代码之前，先查 `node_modules/next/dist/docs/` 里的文档
-- dnd-kit 测量放置区位置时会忽略 CSS transform。所以作为放置区的浮动元素（例如任务池浮框）不能用 transform（motion 的 `x`/`y`、`drag`）来移动，要改 `right`/`bottom` 定位，否则拖不进去
+- dnd-kit 测量放置区位置时会忽略 CSS transform。所以作为放置区的浮动元素不能用 transform（motion 的 `x`/`y`、`drag`）来移动，要改 `right`/`bottom` 定位，否则拖不进去
 - 同名 `<ViewTransition name>` 不能同时挂载。日历翻月时新旧两个网格会同时存在（AnimatePresence 退场动画期间），且有重叠日期，所以 `DayCell` 只给本月日期（`inMonth`）起名 `day-<date>`，前后月补位的格子不起名（点它们进入没有变形动画，可接受）。不要用 `useIsPresent()` 按退场状态切换名字或 key：试过，会导致从某天返回日历时抖动
 - 从某天返回日历时，Safari 下动画结束后日历会往下“抖”几帧（Safari 的 View Transition 问题，Chrome 正常）。用户只用 Chrome，决定不处理。日历列表项的 `layoutDependency={index}` 是排查时加的，无害，保留
 - 名字相同的 `<ViewTransition>`，如果另一个在 Next 藏起来的旧页面里（页面被隐藏但没有卸载），React 仍会把它当成配对，结果只有单边快照（例如 15 号 → 下一天 ×2 → Esc 返回，15 号格子不跟日历一起淡入）。所以变形样式不写死在 `globals.css` 的 `.morph` 上，而是由 `client/morph.ts` 的 `armMorph(date)` 只为“这次要变形的日期”生成（点日历格子、返回日历前调用，进入当天页时也调用以覆盖浏览器后退），并排除 `day-next/day-prev` 过渡；意外配对只剩一边快照的，由 `globals.css` 里 `:active-view-transition-type(...)::view-transition-new(.morph):only-child` 这组规则让它和周围页面播一样的动画。注意 Chrome 不接受伪元素后面跟 `:not(:only-child)`（整条规则失效），只能用正向的 `:only-child`。排查方法：在 Chrome 控制台包一层 `document.startViewTransition`，在 `ready` 后打印 `document.getAnimations()` 的 `pseudoElement`
@@ -62,7 +62,7 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
   - 当天页面的三个分组面板都是放置区：拖到「已完成」= 标记完成；拖到「待安排」= 移出时刻表（已完成的会恢复未完成）；已完成且在时刻表上的任务拖到「已安排」= 恢复未完成。规则见 `dropRule`；已完成的方块也能拖
   - 页面过渡用 React `<ViewTransition>`（Next 16 自带，样式在 `app/globals.css`）：日历方块与当天日期栏同名 `day-<date>` 做变形；导航带 `transitionTypes`（`nav-forward` / `nav-back` / `day-prev` / `day-next`）。根节点默认动画已关闭，避免 `router.refresh()` 时闪烁。变形只动卡片外框（快照 `object-fit: none` 不拉伸文字，样式在 `client/morph.ts`），过渡里不要用 `filter: blur`（大快照会掉帧）
   - 日历里任务按状态着色：待安排 = 琥珀色空心圈，已安排 = 紫色空心圈 + 浅紫底（不显示时间，避免挡住文字），已完成 = 绿色实心勾（`statusOf`、`STATUS_DOT`）
-  - 任务池是浮在日历上方的浮框（`FloatingPool`）：拖标题栏移动、可收起成胶囊（P 键切换），位置和收起状态存在 localStorage（`daily.pool.pos`、`daily.pool.collapsed`，只是个人偏好）。可添加任务、拖到某天；日历任务可拖回任务池（碰撞检测优先命中任务池）；从任务池拖出时浮框变半透明且不接收放置
+  - 新任务按日期创建。旧版没有日期的未完成任务显示在今天的待安排中，安排或完成时再写入日期。
   - 某一天（`/m/daily/day/<YYYY-MM-DD>`）：日期栏在页面最上方；左 2/3 是三个分色面板（待安排 / 已安排 / 已完成，已完成可折叠），上方 “+ 添加任务” 按钮展开成输入框（快捷键 N，可连续添加）；右 1/3 是时刻表（1 分钟 = 1px，15 分钟吸附）。任务方块拖进时刻表即排程，块可拖动换时间、拖底边改时长、拖回左侧取消排程。复盘不在这里显示
   - 随手记（`daily_memos`）：`date` + `minute`（当天分钟数，可补记，所以不等于 `createdAt`；老数据 minute 为空，`backfillMemoMinutes` 在读取时按 createdAt 本地时间补上）。读出来的类型是 `MemoEntry`（minute 必有）。排序 = 日期、分钟、id 倒序；翻页用游标 `?before=YYYY-MM-DD_分钟_id`（不能按 id 翻页：补记的条目 id 大但时间早）
     - 当天页仅展示随手记。时刻表在刻度栏右侧显示标记（`client/memo-marker.tsx`），相距不到 14 分钟的记录合并成带数字的圆点。悬停预览，点击查看全文。新增、编辑和删除在 Moments 中操作。
@@ -70,7 +70,7 @@ Next.js 16（App Router，`cacheComponents: true`）· React 19 · TypeScript ·
     - 「随手记」标签页是总览时间线（`client/memos.tsx` 的 `MemoJournal`）：按月吸顶 → 每天一个节点（点击进入那天）→ 每条一个圆点；顶部可直接写（M）、搜索（停顿 300ms 自动查，关键词高亮，最多 100 条）；滚到底自动加载。输入区通用组件 `client/memo-editor.tsx`（⌘/Ctrl+Enter 保存）
   - 旧的 `/m/daily/review/<date>` 重定向到当天页面，`/m/daily/inbox` 重定向到日历。复盘（`daily_reviews`）目前没有界面入口，数据和接口保留
   - 任务归属规则：已完成的任务归到它的 `plannedDate` 那天（不是完成当天）；在今天页面完成顺延过来的任务时，会把 `plannedDate` 改成今天
-  - 通用组件 `client/quick-add.tsx`（“+” 打开输入框）：默认原地变形（日历任务池面板用）；`popover` 模式下按钮不动、输入卡在下方弹出（当天页面的 `AddTaskForm` 用，不挤压旁边内容）。打开时 Esc 用捕获阶段 window 监听关闭并 `preventDefault`，不依赖输入框是否有焦点（否则焦点丢失时 Esc 会触发“返回日历”）
+  - 通用组件 `client/quick-add.tsx`（“+” 打开输入框）：默认原地变形；`popover` 模式下按钮不动、输入卡在下方弹出（当天页面的 `AddTaskForm` 用，不挤压旁边内容）。打开时 Esc 用捕获阶段 window 监听关闭并 `preventDefault`，不依赖输入框是否有焦点（否则焦点丢失时 Esc 会触发“返回日历”）
   - 任务表的 `scheduled_start`（当天分钟数，null = 未排程）和 `duration_min`（默认 30）用于时刻表；改 `plannedDate` 时会自动清空 `scheduledStart`
   - 交互库：`@dnd-kit/core`（拖放，MouseSensor + TouchSensor）、`motion`（动画，从 `motion/react` 导入）
   - 文件分工：`data.ts` 是数据层，页面和接口共用；`api.ts` 是接口分发；`views/` 是服务端视图；`client/` 是交互组件（`calendar.tsx`、`day-board.tsx`、`timeline.tsx` 等）；`date.ts` 是日期工具（客户端也能用）

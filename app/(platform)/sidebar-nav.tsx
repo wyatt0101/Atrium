@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useLayoutEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/core/ui";
 
 type Props = { href: string; children: ReactNode };
@@ -38,5 +38,27 @@ export function NavLink({ href, children, exclude }: NavProps) {
     <Suspense fallback={<LinkView href={href} active={false}>{children}</LinkView>}>
       <ActiveLink href={href} exclude={exclude}>{children}</ActiveLink>
     </Suspense>
+  );
+}
+
+export function PlatformNav({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const nav = ref.current!;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty("--nav-height", nav.offsetHeight + "px");
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav, { box: "border-box" });
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--nav-height");
+    };
+  }, []);
+
+  return (
+    <aside ref={ref} className="platform-nav sticky top-(--safe-top) z-40 flex shrink-0 flex-col border-b border-border bg-surface lg:h-(--app-height) lg:w-60 lg:border-r lg:border-b-0">
+      {children}
+    </aside>
   );
 }

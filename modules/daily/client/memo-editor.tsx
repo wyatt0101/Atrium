@@ -1,6 +1,7 @@
 "use client";
 // 随手记的输入区：时间 + 多行文本。⌘/Ctrl + Enter 保存，Esc 取消。
 
+import { insertImages, removeImage } from "../../notes/inline-images";
 import { MemoMarkdown } from "./memo-markdown";
 import { CategoryPicker } from "./memo-categories";
 import type { MemoCategory, Mood } from "../memo-category";
@@ -104,11 +105,34 @@ export function MemoEditor({
   const offset = content.length - content.trimStart().length;
   const links = offset ? mentions.map((m) => ({ ...m, start: m.start - offset })) : mentions;
   const canSubmit = (!isNote || (!!noteFolder && !!title.trim())) && (trimmed.length > 0 || photos.length > 0) && !busy;
+  function place(indices: number[]) {
+    const el = area.current;
+    const { text, cursor } = insertImages(content, el?.selectionEnd ?? content.length, indices);
+    mention.update(text, cursor);
+    mention.close();
+    setPreview(false);
+    requestAnimationFrame(() => {
+      el?.focus({ preventScroll: true });
+      el?.setSelectionRange(cursor, cursor);
+    });
+  }
+  function changePhotos(next: Photo[]) {
+    if (isNote && next.length < photos.length) {
+      const index = photos.findIndex(photo => !next.includes(photo));
+      const { text, links } = removeImage(content, mentions, index);
+      onContentChange(text, links);
+      mention.close();
+    }
+    setPhotos(next);
+  }
   function add(selected: File[]) {
-    if (busy) return;
-    const problem = checkFiles(selected, photos.length);
+    if (busy || !selected.length) return;
+    const problem = isNote && photos.length + selected.length > MAX_IMAGES ? `每篇笔记最多 ${MAX_IMAGES} 张图片` : checkFiles(selected, photos.length);
     setMessage(problem ?? "");
-    if (!problem) setPhotos((list) => [...list, ...selected.map(localPhoto)]);
+    if (problem) return;
+    const added = selected.map(localPhoto);
+    setPhotos(list => [...list, ...added]);
+    if (isNote) place(added.map((_, i) => photos.length + i));
   }
   function patch(key: string, changes: Partial<Photo>) {
     setPhotos((list) => list.map((row) => (row.key === key ? { ...row, ...changes } : row)));
@@ -235,7 +259,7 @@ export function MemoEditor({
         className="min-w-0 border-b border-border py-2 text-lg font-semibold outline-none placeholder:font-normal focus:border-primary" />}
       {preview && (
         <div style={{ minHeight: `${rows}lh` }} className="min-w-0 text-base leading-relaxed sm:text-sm">
-          {trimmed ? <MemoMarkdown content={trimmed} mentions={links} /> :
+          {trimmed || (isNote && photos.length) ? <MemoMarkdown content={trimmed} mentions={links} notePhotos={isNote ? photos : undefined} /> :
             <p className="text-sm text-muted">{photos.length ? "图片将在正文下方显示" : "写点内容后即可预览"}</p>}
         </div>
       )}
@@ -253,14 +277,14 @@ export function MemoEditor({
         className="field-sizing-content w-full min-w-0 resize-none overflow-y-hidden bg-transparent text-base sm:text-sm leading-relaxed outline-none placeholder:text-muted/60"
       />
       {!preview && mention.panel}
-      {photos.length > 0 && (
+      {photos.length > 0 && (!isNote || !preview || busy || photos.some(p => p.error)) && (
         <>
-          <PhotoTray photos={photos} change={setPhotos} busy={busy} retry={(photo) => void submit(photo)} />
+          <PhotoTray photos={photos} change={changePhotos} insert={isNote ? i => place([i]) : undefined} busy={busy} retry={(photo) => void submit(photo)} />
           <div className="flex justify-between text-xs text-muted">
             <span>
               原图 · {photos.length}/{MAX_IMAGES}
             </span>
-            <span>长按拖动排序</span>
+            <span>{isNote ? "点击缩略图插入正文" : "长按拖动排序"}</span>
           </div>
         </>
       )}

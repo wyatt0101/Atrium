@@ -239,7 +239,7 @@ test("旧库升级、按账号读写、并发更新、完整 ZIP、替换和移�
     sql.exec("DELETE FROM users WHERE id=2");
   });
   await t.test("Daily 任务关联按账号隔离，移动、完成、改名和删除保持数据一致", async (t) => {
-    const { createTask, updateTask, deleteTask, listInbox, listDayTasks } = await import("../daily/data");
+    const { createTask, updateTask, deleteTask, listDayTasks } = await import("../daily/data");
     sql.exec(`CREATE TABLE daily_tasks(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, title TEXT,
       status TEXT DEFAULT 'todo', planned_date TEXT, scheduled_start INTEGER, duration_min INTEGER DEFAULT 30,
       done_at INTEGER, sort_order INTEGER DEFAULT 0, created_at INTEGER);
@@ -249,11 +249,12 @@ test("旧库升级、按账号读写、并发更新、完整 ZIP、替换和移�
     const book: Item = await (await call("POST", "items", { ...blank("book"), title: "沙丘" })).json();
     const link = { itemId: book.id, start: 3, title: book.title };
     const title = "阅读 @沙丘";
-    assert.throws(() => createTask(2, title, null, [link]), /关联作品/);
-    assert.equal(listInbox(2).length, 0);
-    const task = createTask(1, title, null, [link]);
+    const initialDay = "2026-12-25";
+    assert.throws(() => createTask(2, title, initialDay, [link]), /关联作品/);
+    assert.equal(listDayTasks(2, initialDay).length, 0);
+    const task = createTask(1, title, initialDay, [link]);
     assert.throws(() => updateTask(1, task.id, { title: "读错了", mentions: [link] }), /关联作品/);
-    assert.deepEqual(listInbox(1)[0].mentions, [link]);
+    assert.deepEqual(listDayTasks(1, initialDay)[0].mentions, [link]);
     const day = "2026-12-26";
     const { manageTemplate, templates } = await import("../daily/schedule");
     const draft = { action: "create", title, mentions: [link] };
@@ -291,7 +292,7 @@ test("旧库升级、按账号读写、并发更新、完整 ZIP、替换和移�
       deleteTask(1, generated.taskId);
       deleteTask(1, future.taskId);
     });
-    const other = createTask(1, "阅读 @沙丘一", null, [link]);
+    const other = createTask(1, "阅读 @沙丘一", initialDay, [link]);
     deleteTask(1, other.id);
     assert.equal(sql.prepare("SELECT count(*) FROM library_task_mentions").pluck().get(), 1);
     assert.equal((await call("DELETE", path + "?updatedAt=" + renamed.updatedAt)).status, 200);

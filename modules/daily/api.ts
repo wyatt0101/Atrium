@@ -14,7 +14,6 @@ import {
   getDaySummary,
   getMonthSummary,
   listDayTasks,
-  listInbox,
   listMemos,
   type MemoCursor,
   type MemoPatch,
@@ -56,8 +55,6 @@ const GET: ModuleApiHandler = (req, { slug, user }) => {
   const params = new URL(req.url).searchParams;
   switch (slug[0]) {
     case "tasks": {
-      // ?inbox=1 → 任务池；否则 ?date=YYYY-MM-DD（默认今天）
-      if (params.get("inbox")) return Response.json(listInbox(user.id));
       const date = params.get("date") ?? today();
       if (!isDateString(date)) return bad("date 格式应为 YYYY-MM-DD");
       return Response.json(listDayTasks(user.id, date));
@@ -101,11 +98,10 @@ const POST: ModuleApiHandler = async (req, { slug, user }) => {
     case "quick-tasks": return Response.json(manageTemplate(user.id, body));
     case "slots": return Response.json(changeSlot(user.id, body));
     case "tasks": {
-      // body: { title, plannedDate?: "YYYY-MM-DD" | null }
       const title = text(body.title);
       if (!title) return bad("title 不能为空");
-      const plannedDate = body.plannedDate ?? null;
-      if (plannedDate !== null && !isDateString(plannedDate)) return bad("plannedDate 格式应为 YYYY-MM-DD");
+      const plannedDate = body.plannedDate ?? today();
+      if (!isDateString(plannedDate)) return bad("plannedDate 格式应为 YYYY-MM-DD");
       return Response.json(createTask(user.id, title, plannedDate, body.mentions), { status: 201 });
     }
     case "memos": {
@@ -143,7 +139,6 @@ const PATCH: ModuleApiHandler = async (req, { slug, user }) => {
   const body = await readBody(req);
   switch (slug[0]) {
     case "tasks": {
-      // body 可包含：title、plannedDate（null=放回任务池）、status
       const patch: TaskPatch = {};
       if ("remark" in body) patch.remark = body.remark;
       if ("title" in body) {
@@ -153,7 +148,7 @@ const PATCH: ModuleApiHandler = async (req, { slug, user }) => {
         patch.mentions = body.mentions;
       }
       if ("plannedDate" in body) {
-        if (body.plannedDate !== null && !isDateString(body.plannedDate))
+        if (!isDateString(body.plannedDate))
           return bad("plannedDate 格式应为 YYYY-MM-DD");
         patch.plannedDate = body.plannedDate;
       }
