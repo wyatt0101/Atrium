@@ -199,9 +199,8 @@
   .moment-card :is(h1,h2,h3,strong), .notes-workspace h3, .folder-title { font-family: var(--paper-type); }
   .moment-card :where(p,li), .notes-workspace article :where(p,li) {
     font-family: var(--paper-type);
-    line-height: 1.95;
   }
-  .moment-preview :where(p,li) { line-height: 1.5rem; }
+  .notes-workspace article :where(p,li) { line-height: 1.95; }
   .notes-tree .module-title { font-size: 26px; }
   .notes-heading h2 { font-size: 25px; }
   .notes-heading > span { background: transparent; padding: 0; }

@@ -464,6 +464,8 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
   );
 }
 
+const previewHeight = 3 * 26; // 三行正文，展开前后使用相同的行高。
+
 function MomentBody({ memo, query, open }: { memo: MemoEntry; query: string; open: boolean }) {
   const [expanded, setExpanded] = useState(open);
   const [overflow, setOverflow] = useState(false);
@@ -474,7 +476,7 @@ function MomentBody({ memo, query, open }: { memo: MemoEntry; query: string; ope
   useLayoutEffect(() => {
     const el = body.current;
     if (!el) return;
-    const measure = () => setOverflow(el.scrollHeight > 72);
+    const measure = () => setOverflow(el.scrollHeight > previewHeight);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
@@ -493,7 +495,8 @@ function MomentBody({ memo, query, open }: { memo: MemoEntry; query: string; ope
     <div ref={preview} className="scroll-mt-24">
       <div
         id={`moment-body-${memo.id}`}
-        className={cn(!full && "max-h-[72px] overflow-hidden", !full && more && "cursor-pointer")}
+        style={{ maxHeight: full ? undefined : previewHeight }}
+        className={cn(!full && "overflow-hidden", !full && more && "cursor-pointer")}
         onFocusCapture={() => { if (!full && overflow) setExpanded(true); }}
         onClick={e => {
           if (full || !more || (e.target as Element).closest("a,button") || window.getSelection()?.toString()) return;
@@ -501,9 +504,9 @@ function MomentBody({ memo, query, open }: { memo: MemoEntry; query: string; ope
         }}
       >
         <div ref={body} className="flow-root">
-          {memo.title && <h3 className="text-[15px] leading-6 font-semibold wrap-anywhere">{memo.title}</h3>}
+          {memo.title && <h3 className="text-[15px] leading-[26px] font-semibold wrap-anywhere">{memo.title}</h3>}
           {memo.content && <MemoMarkdown content={memo.content} mentions={memo.mentions} query={query}
-            className={full ? "text-[15px] leading-[1.8]" : "moment-preview text-sm leading-6"}/>}
+            className="text-[15px] leading-[26px]"/>}
         </div>
       </div>
       <MemoGallery images={memo.images} strip={!full}/>
