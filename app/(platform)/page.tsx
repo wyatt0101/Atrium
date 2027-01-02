@@ -7,6 +7,8 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleCheck,
+  ChartNoAxesGantt,
+  Repeat2,
   Feather,
   Images,
   Library,
@@ -48,6 +50,10 @@ import { activePreview } from "@/modules/library/api";
 import { kinds, progressLabel, url, type Item } from "@/modules/library/model";
 import { Poster } from "@/modules/library/ui";
 import { Complete, RefreshHome, ReviewDate, ReviewList } from "./home-controls";
+import { agendaMoods, recentSevenDays } from "@/modules/review/data";
+import { duration } from "@/modules/review/period";
+import { Hours, Feelings } from "@/modules/review/charts";
+import { HabitGrid } from "@/modules/review/weekly";
 import { Arches } from "./arches";
 import { Landscape } from "./landscape";
 
@@ -435,9 +441,12 @@ function Recap({ summary, finance, day }: { summary: Summary; finance?: Finance;
   );
 }
 
-function Agenda({ uid, day, summary }: { uid: number; day: string; summary: Summary }) {
+type Recent = ReturnType<typeof recentSevenDays>;
+
+function Agenda({ uid, day, summary, recent }: { uid: number; day: string; summary: Summary; recent?: Recent }) {
   const week = weekDates(day),
     tasks = calendarRange(uid, week[0], week[6]);
+  const feelings = recent && agendaMoods(recent);
   const pending = summary.unfinished
     .map(t => ({ ...t, scheduledStart: t.slots.find(s => !s.done)?.scheduledStart ?? t.scheduledStart }))
     .sort((a, b) => (a.scheduledStart ?? 1440) - (b.scheduledStart ?? 1440));
@@ -471,6 +480,11 @@ function Agenda({ uid, day, summary }: { uid: number; day: string; summary: Summ
           </Link>
         ))}
       </div>
+      {!!feelings?.series.length && (
+        <div className="mt-1" aria-label="本周心情" role="group">
+          <Feelings key={week[0]} agenda {...feelings}/>
+        </div>
+      )}
       <div className="mt-4 border-t border-border/80 pt-3">
         {pending.length ? (
           pending.slice(0, 4).map((t) => (
@@ -509,7 +523,7 @@ function Agenda({ uid, day, summary }: { uid: number; day: string; summary: Summ
 function RecentPhotos({ uid }: { uid: number }) {
   const photos = listPhotos(uid, 6);
   return (
-    <Link href={wall} className={cn(panel, "group block p-4 transition hover:border-primary/35 sm:p-5")}>
+    <Link href={wall} className={cn(panel, "group @container block p-4 transition hover:border-primary/35 sm:p-5")}>
       <div className="flex items-center justify-between">
         <h2 className={heading}>
           <Images size={18} className="text-teal-600 dark:text-teal-400" />
@@ -521,7 +535,7 @@ function RecentPhotos({ uid }: { uid: number }) {
         </span>
       </div>
       {photos.length ? (
-        <div className="mt-4 grid grid-cols-3 gap-1.5">
+        <div className="mt-4 grid grid-cols-3 gap-1.5 @min-[420px]:grid-cols-6">
           {photos.map((p) => (
             <div key={p.id} className="aspect-square overflow-hidden rounded-xl bg-surface-2">
               <Image
@@ -603,6 +617,44 @@ function HomeLibrary({ uid }: { uid: number }) {
   );
 }
 
+function RecentWeek({ recent, day }: { recent: Recent; day: string }) {
+  const { daily, groups, minutes } = recent;
+  const habits = groups.filter(group => group.id !== null);
+  const start = daily[0].date;
+  const label = (date: string) => date.slice(5).replace("-", "/");
+  const card = cn(panel, "flex flex-col p-4 sm:p-5");
+  const header = "mb-4 flex items-center justify-between gap-2";
+  const meta = "text-xs tabular-nums text-muted";
+  return (
+    <section aria-labelledby="recent-week" className="@container space-y-3 pt-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-baseline gap-3">
+          <h2 id="recent-week" className="module-title text-base! font-semibold tracking-tight sm:text-lg!">最近七天</h2>
+          <span className={meta}><time dateTime={start}>{label(start)}</time> – <time dateTime={day}>{label(day)}</time></span>
+        </div>
+        <Link className={smallLink} href="/m/review?period=week">周回顾 <ArrowUpRight size={14}/></Link>
+      </div>
+      <div className="grid min-w-0 gap-4 sm:gap-5 @min-[680px]:grid-cols-[1.2fr_1fr]">
+        <section className={card}>
+          <div className={header}>
+            <h3 className={heading}><ChartNoAxesGantt size={18} className="text-primary"/>时间全景</h3>
+            <span className={meta}>{duration(minutes)}</span>
+          </div>
+          <Hours stretch groups={groups} days={daily.map(({date, slots, minutes}) => ({date, slots, minutes}))}/>
+        </section>
+        <section className={card}>
+          <div className={header}>
+            <h3 className={heading}><Repeat2 size={18} className="text-primary"/>坚持的事</h3>
+            <span className={meta}>{habits.length} 项</span>
+          </div>
+          {habits.length ? <HabitGrid daily={daily} groups={habits}/> :
+            <p className="py-4 text-center text-sm text-muted">最近七天还没有安排常用任务</p>}
+        </section>
+      </div>
+    </section>
+  );
+}
+
 async function Dashboard({ searchParams }: PageProps<"/">) {
   const user = await requireUser();
   const raw = (await searchParams).date,
@@ -611,6 +663,7 @@ async function Dashboard({ searchParams }: PageProps<"/">) {
   const daily = !!getModule("daily"),
     finance = !!getModule("finance");
   const current = daily ? getDayActivity(user.id, day) : undefined;
+  const recent = daily && getModule("review") ? recentSevenDays(user.id, day) : undefined;
   const flows = finance ? financialRecap(user.id, day) : undefined;
   const extra = modules
     .flatMap((m) => [
@@ -630,13 +683,17 @@ async function Dashboard({ searchParams }: PageProps<"/">) {
             finance={date === day || !finance ? flows : financialRecap(user.id, date)}
             day={day}
           />
-          <div className="grid min-w-0 gap-4 sm:gap-5">
-            <Agenda day={day} uid={user.id} summary={current} />
-            <RecentPhotos uid={user.id} />
-          </div>
+          <Agenda day={day} uid={user.id} summary={current} recent={recent} />
         </div>
       )}
-      {getModule("library") && <HomeLibrary uid={user.id} />}
+      {recent && <RecentWeek key={day} recent={recent} day={day} />}
+      {(daily || getModule("library")) && (
+        <div className={cn("grid items-start gap-4 sm:gap-5", daily && getModule("library") && "md:grid-cols-[1.2fr_1fr]")}>
+          {daily && <RecentPhotos uid={user.id}/>}
+          {getModule("library") && <HomeLibrary uid={user.id}/>}
+        </div>
+      )}
+      {extra.length > 0 && <div className="grid gap-4 sm:grid-cols-2 sm:gap-5">
       {extra.map((m) => (
         <Link
           key={m.href}
@@ -647,6 +704,7 @@ async function Dashboard({ searchParams }: PageProps<"/">) {
           {m.name}
         </Link>
       ))}
+      </div>}
       {!modules.length && <p className="text-muted">还没有启用任何模块</p>}
     </div>
   );

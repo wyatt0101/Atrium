@@ -127,7 +127,7 @@ export function MomentPhoto({
   );
 }
 
-export function MemoGallery({ images, compact = false }: { images: MemoImage[]; compact?: boolean }) {
+export function MemoGallery({ images, compact = false, strip = false }: { images: MemoImage[]; compact?: boolean; strip?: boolean }) {
   const [view, setView] = useState<number>();
   const close = useCallback(() => setView(undefined), []);
   const single = images.length === 1;
@@ -136,13 +136,13 @@ export function MemoGallery({ images, compact = false }: { images: MemoImage[]; 
   return (
     <>
       <div
-        className={cn(
+        className={strip ? "mt-1.5 flex gap-1.5" : cn(
           "mt-3 grid w-full gap-1.5",
           compact ? "max-w-64" : "max-w-[480px]",
           single ? "grid-cols-1" : images.length === 2 || images.length === 4 ? "grid-cols-2" : "grid-cols-3",
         )}
       >
-        {images.map((image, i) => (
+        {(strip ? images.slice(0, 4) : images).map((image, i) => (
           <button
             key={image.id}
             type="button"
@@ -150,7 +150,7 @@ export function MemoGallery({ images, compact = false }: { images: MemoImage[]; 
             onClick={() => setView(i)}
             // 按照片比例提前预留位置。手机地址栏伸缩改变可视高度时不重新缩放。
             style={
-              single
+              single && !strip
                 ? {
                     width: Math.min(image.width, (maxHeight * image.width) / image.height),
                     aspectRatio: image.width + " / " + image.height,
@@ -159,10 +159,15 @@ export function MemoGallery({ images, compact = false }: { images: MemoImage[]; 
             }
             className={cn(
               "group/photo relative block cursor-zoom-in overflow-hidden bg-surface-2 focus-visible:ring-2 focus-visible:ring-primary",
-              single ? "max-w-full rounded-2xl" : "aspect-square rounded-xl",
+              strip ? "aspect-square w-[22%] max-w-16 rounded-lg" : single ? "max-w-full rounded-2xl" : "aspect-square rounded-xl",
             )}
           >
-            <MomentPhoto image={image} original={!compact} contain={single} />
+            <MomentPhoto image={image} original={!compact && !strip} contain={single && !strip} />
+            {strip && i === 3 && images.length > 4 && (
+              <span className="absolute inset-0 grid place-items-center bg-black/45 text-sm font-semibold text-white">
+                +{images.length - 4}
+              </span>
+            )}
           </button>
         ))}
       </div>

@@ -43,8 +43,8 @@ export const moodColors: Record<Mood, string> = {
   angry: "#d44b4b", hurt: "#bd7298", lonely: "#737f99", confused: "#898477",
 };
 
-export function Feelings({ series, days, week = false }: {
-  series: Review["moods"]; days: Pick<Review["daily"][number], "date"|"moments">[]; week?: boolean;
+export function Feelings({ series, days, week = false, agenda = false }: {
+  series: Review["moods"]; days: Pick<Review["daily"][number], "date"|"moments">[]; week?: boolean; agenda?: boolean;
 }) {
   const [active, setActive] = useState<Mood>();
   const [selected, select] = useState(0);
@@ -53,6 +53,7 @@ export function Feelings({ series, days, week = false }: {
   useLayoutEffect(() => {
     if (window.location.hash === "#moods") document.getElementById("moods")?.scrollIntoView();
   }, []);
+  if (!series.length && agenda) return null;
   if (!series.length) return <p className="py-9 text-center text-sm text-muted">这段时间没有标注具体心情</p>;
 
   const cells = days.map(day => {
@@ -84,7 +85,7 @@ export function Feelings({ series, days, week = false }: {
     </div> : <>
       <div className="@container">
         <div className="grid grid-cols-7 gap-1">
-          {weekdays.map(day => <span key={day} className="pb-1 text-center text-xs text-muted">{day}</span>)}
+          {!agenda && weekdays.map(day => <span key={day} className="pb-1 text-center text-xs text-muted">{day}</span>)}
           {cells.map(({label,date,tags},i) => {
             const match = !active || tags.includes(active);
             const color = active && match ? active : tags[0];
@@ -93,8 +94,9 @@ export function Feelings({ series, days, week = false }: {
               aria-label={description} title={description} aria-haspopup="dialog"
               style={{gridColumnStart:i ? undefined : weekday(date)+1,
                 backgroundColor:color ? `color-mix(in srgb,${moodColors[color]} 17%,var(--surface))` : undefined}}
-              className={cn("flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-xl bg-surface-2 px-0 py-1 transition enabled:hover:-translate-y-0.5 enabled:active:scale-95 disabled:opacity-55", !match && "opacity-30")}>
-              <span className="text-[11px] tabular-nums">{Number(date.slice(-2))}</span>
+              className={cn(agenda ? "min-h-11" : "min-h-16", "flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl bg-surface-2 px-0 py-1 transition enabled:hover:-translate-y-0.5 enabled:active:scale-95 disabled:opacity-55", !match && "opacity-30")}>
+              {!agenda && <span className="text-[11px] tabular-nums">{Number(date.slice(-2))}</span>}
+              {agenda && !tags.length && <span aria-hidden="true" className="text-muted">·</span>}
               <span aria-hidden="true" className="flex w-full min-w-0 items-center justify-center text-[clamp(12px,4cqw,15px)] leading-none">
                 {(active && match ? [active, ...tags.filter(tag => tag !== active)] : tags).slice(0,3).map((k,j) =>
                   <span key={k} className={cn("text-center", j===1 && "hidden @min-[280px]:inline", j===2 && "hidden @min-[450px]:inline")}>{moods[k][0]}</span>)}
@@ -108,13 +110,13 @@ export function Feelings({ series, days, week = false }: {
           })}
         </div>
       </div>
-      <div className="mt-4 flex flex-wrap gap-2">
+      {!agenda && <div className="mt-4 flex flex-wrap gap-2">
         <button type="button" onClick={()=>setActive(undefined)} aria-pressed={!active} className={chip}>全部</button>
         {series.map(({key,count}) =>
           <button key={key} type="button" onClick={()=>setActive(key===active ? undefined : key)} aria-pressed={active===key} className={chip}>
             {moods[key].join(" ")} · {count}
           </button>)}
-      </div>
+      </div>}
     </>}
     <dialog ref={dialog} aria-label="心情时间线" onClick={e=>{if(e.target===e.currentTarget) dialog.current?.close();}}
       className="fixed inset-0 m-auto max-h-[80dvh] w-[min(28rem,92vw)] overflow-y-auto overscroll-contain rounded-3xl bg-surface text-foreground shadow-pop backdrop:bg-black/35">
@@ -160,14 +162,14 @@ function segments(day: ScheduleDay) {
   })));
 }
 
-export function Hours({ days, groups }: Schedule) {
+export function Hours({ days, groups, stretch }: Schedule & { stretch?: boolean }) {
   const [detail, setDetail] = useState("");
   const timeColor = timeColors(groups);
   const rows = [...days];
   while (rows.length < 7) rows.push({date:addDays(days[0].date,rows.length),minutes:0,slots:[]});
   return <>
     <TimeLegend groups={groups} timeColor={timeColor}/>
-    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-xs">
+    <div className={cn("grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-xs", stretch && "flex-1 grid-rows-[auto_repeat(7,minmax(1.75rem,1fr))]")}>
       <span/>
       <div className="relative h-4 text-[10px] text-muted">
         {[0,6,12,18,24].map(h => <span key={h} className="absolute -translate-x-1/2" style={{left:h/24*100+"%"}}>{String(h).padStart(2,"0")}</span>)}

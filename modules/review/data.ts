@@ -1,3 +1,4 @@
+import { addDays, weekDates } from "../daily/date";
 import { entries } from "../notes/schema";
 import { and, asc, between, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/core/db/client";
@@ -83,7 +84,7 @@ function achievements(uid: number, {start,end}: Range) {
   });
 }
 
-export function review(uid: number, range: Range) {
+function activitySummary(uid: number, range: Pick<Range, "start" | "end" | "days" | "unit">) {
   const { start, end, days, unit } = range;
   const activity = new Map<string, Day>(days.map(date => [date, {
     date, count:0, minutes:0, completed:0, memos:0, notes:0, slots:[], moments:[], done:[], planned:[]
@@ -119,23 +120,6 @@ export function review(uid: number, range: Range) {
     preview: unit === "year" ? sql<string>`''` : sql<string>`substr(coalesce(nullif(${m.title},''),${m.content},''),1,120)`
   }).from(m)
     .where(and(eq(m.userId, uid), between(m.date, start, end))).all();
-  const folders = directories(uid);
-  const roots = new Map(folders.map(f => [f.id, trail(folders, f.id)[0]]));
-  const notes = new Map<number, { name: string; count: number }>();
-  const written = db.select({date:entries.date, folder:entries.folderId, content:entries.content})
-    .from(entries).where(and(eq(entries.userId, uid), between(entries.date, start, end))).all();
-  let noteWords = 0;
-  for (const row of written) {
-    const day = activity.get(row.date)!;
-    day.count++;
-    day.notes++;
-    noteWords += Array.from(row.content.replace(/\s/g,"")).length;
-    const root = roots.get(row.folder);
-    if (!root) continue;
-    const note = notes.get(root.id) ?? { name: root.name, count: 0 };
-    note.count++;
-    notes.set(root.id, note);
-  }
   const bucket = (date: string) => unit === "year" ? date.slice(0,7) : date;
   const trend = new Map<string, number>();
   const moodSeries = new Map<Mood, Map<string, number>>();
@@ -155,13 +139,6 @@ export function review(uid: number, range: Range) {
       moodSeries.set(mood, series);
     }
   }
-  const works = hasLibrary(db.$client) ? db.select({ id: lib.id, title: lib.title, kind: lib.kind, cover: lib.cover, finished: lib.finished })
-    .from(lib).where(and(eq(lib.userId, uid), eq(lib.status, "done"), between(lib.finished, start, end)))
-    .orderBy(desc(lib.finished), desc(lib.createdAt)).all() : [];
-  const dated = works.filter(w => w.finished && activity.has(w.finished));
-  for (const work of dated) activity.get(work.finished)!.count++;
-  const { dates, summary, flow } = finance(uid, range);
-  for (const [date, count] of dates) activity.get(date)!.count += count;
   const daily = Array.from(activity.values());
   for (const day of daily) {
     day.moments.sort((a,b) => a.minute-b.minute || a.id-b.id);
@@ -175,11 +152,64 @@ export function review(uid: number, range: Range) {
     return { key, points, count: points.reduce((a,b) => a+b,0) };
   }).sort((a,b) => b.count-a.count);
   return {
+    daily, labels, trend: Array.from(trend.values()), completed, planned: seen.size, minutes,
+    groups: [...groups.values()].sort((a,b) => b.minutes-a.minutes || b.count-a.count),
+    memos: memos.length, moodCount: memos.filter(memo => memo.moods.some(isMood)).length, moods,
+  };
+}
+
+export function recentSevenDays(uid: number, today: string) {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
+  return activitySummary(uid, { unit: "week", start: days[0], end: today, days });
+}
+
+// 复用首页已经读取的七天数据，只保留本周的心情，未来日期留空。
+export function agendaMoods(recent: ReturnType<typeof recentSevenDays>) {
+  const week = weekDates(recent.daily[6].date);
+  const days = week.map(date => ({
+    date,
+    moments: recent.daily.find(d => d.date === date)?.moments.filter(m => m.moods.length) ?? [],
+  }));
+  const series = recent.moods.map(({ key }) => {
+    const points = days.map(d => d.moments.filter(m => m.moods.includes(key)).length);
+    return { key, points, count: points.reduce((sum, n) => sum + n, 0) };
+  }).filter(m => m.count).sort((a,b) => b.count - a.count);
+  return { days, series };
+}
+
+export function review(uid: number, range: Range) {
+  const { start, end, unit } = range;
+  const summary = activitySummary(uid, range);
+  const activity = new Map(summary.daily.map(day => [day.date, day]));
+  const folders = directories(uid);
+  const roots = new Map(folders.map(f => [f.id, trail(folders, f.id)[0]]));
+  const notes = new Map<number, { name: string; count: number }>();
+  const written = db.select({date:entries.date, folder:entries.folderId, content:entries.content})
+    .from(entries).where(and(eq(entries.userId, uid), between(entries.date, start, end))).all();
+  let noteWords = 0;
+  for (const row of written) {
+    const day = activity.get(row.date)!;
+    day.count++;
+    day.notes++;
+    noteWords += Array.from(row.content.replace(/\s/g,"")).length;
+    const root = roots.get(row.folder);
+    if (!root) continue;
+    const note = notes.get(root.id) ?? { name: root.name, count: 0 };
+    note.count++;
+    notes.set(root.id, note);
+  }
+  const works = hasLibrary(db.$client) ? db.select({ id: lib.id, title: lib.title, kind: lib.kind, cover: lib.cover, finished: lib.finished })
+    .from(lib).where(and(eq(lib.userId, uid), eq(lib.status, "done"), between(lib.finished, start, end)))
+    .orderBy(desc(lib.finished), desc(lib.createdAt)).all() : [];
+  const dated = works.filter(w => w.finished && activity.has(w.finished));
+  for (const work of dated) activity.get(work.finished)!.count++;
+  const { dates, summary: financeSummary, flow } = finance(uid, range);
+  for (const [date, count] of dates) activity.get(date)!.count += count;
+  return {
+    ...summary, active: summary.daily.filter(d => d.count).length,
     flow, achievements: unit === "year" ? achievements(uid,range) : [],
-    daily, active: daily.filter(d => d.count).length, labels, trend: Array.from(trend.values()),
-    completed, planned: seen.size, minutes, groups: [...groups.values()].sort((a,b) => b.minutes-a.minutes || b.count-a.count),
-    memos: memos.length, moodCount: memos.filter(memo => memo.moods.some(isMood)).length, moods, photos: photos(uid, range), works: dated,
-    noteWords, notes: [...notes.values()].sort((a,b) => b.count-a.count), finance: summary,
+    photos: photos(uid, range), works: dated,
+    noteWords, notes: [...notes.values()].sort((a,b) => b.count-a.count), finance: financeSummary,
   };
 }
 export type Review = ReturnType<typeof review>;

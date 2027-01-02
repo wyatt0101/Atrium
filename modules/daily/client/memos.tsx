@@ -1,12 +1,12 @@
 "use client";
-// 「随手记」总览：所有随手记按记录时间排成一条时间线（按月吸顶分组 → 每天一个节点 → 每条一个圆点）。
+// 「随手记」总览：所有随手记按记录时间排成一条时间线（按月吸顶分组 → 左侧日期 → 右侧记录）。
 // 顶部可以直接写一条、搜索；每条可编辑 / 删除；点日期跳到那一天；滚到底自动加载更早的记录。
-import { ArrowUpRight, Feather, Pencil, Search, Star, Trash2, X } from "lucide-react";
+import { ChevronDown, Feather, Pencil, Search, Star, Trash2, X } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { MemoMarkdown } from "./memo-markdown";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/core/ui";
 import { DeleteAction } from "@/core/ui/delete-action";
 import { addDays, formatMinutes, nowMinute, today } from "../date";
@@ -235,6 +235,7 @@ function MemoFeed({ initial, initialFavorites, moment, historical, item, categor
 
   const edit = useSearchParams().get("edit") === "1";
   const actions: ItemActions = {
+    target: moment,
     editId: edit ? moment : undefined,
     saved: (m) => setPatched((prev) => new Map(prev).set(m.id, m)),
     deleted: (id) => setDeleted((prev) => new Set(prev).add(id)),
@@ -256,8 +257,6 @@ function MemoFeed({ initial, initialFavorites, moment, historical, item, categor
         <Empty searching={!!results} favorites={favorites} filtered={categories.length > 0} />
       ) : (
         <div className="relative">
-          {/* 贯穿的时间轴 */}
-          <div className="pointer-events-none absolute top-2 bottom-0 left-2 sm:left-[4.25rem] w-px bg-gradient-to-b from-border via-border to-transparent" />
           {months.map((g) => (
             <section key={g.month}>
               <h2 className="sticky top-0 z-10 -mx-2 mb-1 flex items-baseline gap-2 bg-background/80 px-2 pt-1 pb-2 backdrop-blur-md">
@@ -273,14 +272,7 @@ function MemoFeed({ initial, initialFavorites, moment, historical, item, categor
                 return (
                   <Fragment key={d.date}>
                     {!favorites && !categories.length && !item && !q && gap > 2 && (
-                      <div className="flex items-center py-1">
-                        <span className="w-2 sm:w-[4.25rem]" />
-                        <span className="-ml-[3px] flex h-6 flex-col justify-between">
-                          <span className="size-[3px] rounded-full bg-border" />
-                          <span className="size-[3px] rounded-full bg-border" />
-                        </span>
-                        <span className="ml-5 text-[11px] text-muted/70">{gap - 1} 天没有记录</span>
-                      </div>
+                      <p className="py-2 pl-12 text-[11px] text-muted/70 sm:pl-20">{gap - 1} 天没有记录</p>
                     )}
                     <DayBlock day={d} query={results ? q : ""} actions={actions} />
                   </Fragment>
@@ -310,7 +302,7 @@ function MemoFeed({ initial, initialFavorites, moment, historical, item, categor
   );
 }
 
-type ItemActions = { editId?: number; saved: (m: MemoEntry) => void; deleted: (id: number) => void };
+type ItemActions = { target?: number; editId?: number; saved: (m: MemoEntry) => void; deleted: (id: number) => void };
 
 /** 一天：日期节点 + 当天的记录 */
 function DayBlock({ day, query, actions }: { day: DayGroup; query: string; actions: ItemActions }) {
@@ -318,36 +310,21 @@ function DayBlock({ day, query, actions }: { day: DayGroup; query: string; actio
   const t = today();
   const tag = day.date === t ? "今天" : day.date === addDays(t, -1) ? "昨天" : null;
   return (
-    <div className="pb-4">
+    <div className="flex items-start gap-2 border-t border-border/75 py-3 sm:gap-5 sm:py-4">
       <Link
         href={`/m/daily/day/${day.date}`}
         transitionTypes={["nav-forward"]}
-        className="group flex items-center py-2"
-        title="打开这一天"
+        className={cn("sticky top-12 flex w-10 shrink-0 flex-col items-center gap-0.5 pt-1 text-muted transition hover:text-primary sm:w-14",
+          tag === "今天" && "text-primary")}
+        aria-label={day.date + "，打开这一天"}
       >
-        <span className="order-1 ml-3 text-xl sm:order-none sm:ml-0 sm:w-[4.25rem] sm:pr-4 sm:text-right sm:text-2xl leading-none font-semibold tabular-nums tracking-tight">
-          {d.getDate()}
-        </span>
-        <span
-          className={cn(
-            "ml-px sm:-ml-[7px] size-3.5 shrink-0 rounded-full border-2 bg-background",
-            tag === "今天" ? "border-primary" : "border-muted/50",
-          )}
-        />
-        <span className="order-2 ml-2 flex items-center gap-2 text-sm sm:ml-4">
-          <span className="font-medium">{WEEKDAYS[d.getDay()]}</span>
-          {tag && (
-            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-              {tag}
-            </span>
-          )}
-          <span className="text-xs text-muted">{day.memos.length} 条</span>
-          <ArrowUpRight className="size-3.5 text-muted opacity-0 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />
-        </span>
+        <span className="text-[11px] sm:text-xs">{WEEKDAYS[d.getDay()]}</span>
+        <b className="font-serif text-2xl leading-none tabular-nums sm:text-3xl">{day.date.slice(-2)}</b>
+        {tag && <span className="mt-1 text-[11px] font-medium text-primary">{tag}</span>}
       </Link>
-      <ul className="mt-1 space-y-3">
+      <ul className="min-w-0 flex-1 space-y-2">
         {day.memos.map((m) => (
-          <MemoRow key={actions.editId === m.id ? "edit-" + m.id : m.id} memo={m} query={query} actions={actions} />
+          <MemoRow key={actions.editId === m.id ? "edit-" + m.id : actions.target === m.id ? "target-" + m.id : m.id} memo={m} query={query} actions={actions} />
         ))}
       </ul>
     </div>
@@ -355,7 +332,7 @@ function DayBlock({ day, query, actions }: { day: DayGroup; query: string; actio
 }
 
 const actionClass =
-  "grid size-10 cursor-pointer place-items-center rounded-xl transition disabled:cursor-wait sm:pointer-fine:size-9";
+  "grid size-9 cursor-pointer place-items-center rounded-lg transition disabled:cursor-wait sm:pointer-fine:size-7";
 const secondaryAction = cn(
   actionClass,
   "hover:bg-surface-2 sm:pointer-fine:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
@@ -403,33 +380,12 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
   }
 
   return (
-    <motion.li
-      initial={{ opacity: 0, y: 10 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-20px" }}
-      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-      id={`moment-${memo.id}`}
-      className="moment-row group flex scroll-mt-28 items-start rounded-[20px]"
-    >
-      <time className="hidden w-[4.25rem] shrink-0 pt-5 pr-4 text-right text-xs font-medium text-muted tabular-nums sm:block">
-        {formatMinutes(memo.minute)}
-      </time>
-      <span
-        className={cn(
-          "relative mt-6 ml-1 size-2 shrink-0 rounded-full ring-4 ring-background transition-colors sm:-ml-1",
-          favorite ? "bg-amber-400" : "bg-primary/45 group-hover:bg-primary",
-        )}
-      />
-      <div
-        className={cn(
-          "moment-card relative ml-3 min-w-0 flex-1 rounded-[20px] bg-surface px-4 py-4 shadow-card ring-1 transition-[box-shadow,background-color] sm:ml-4 sm:px-5",
-          editing
-            ? "ring-4 ring-primary/10"
-            : favorite
-            ? "ring-amber-400/40"
-            : "ring-border/30 hover:ring-primary/20",
-        )}
-      >
+    <li id={`moment-${memo.id}`} className="moment-row group scroll-mt-20">
+      <div className={cn(
+        "moment-card min-w-0 rounded-xl px-3 sm:px-4",
+        editing ? "bg-surface py-4 ring-2 ring-primary/20" :
+          "bg-surface py-2 ring-1 ring-border/40 transition-colors hover:ring-primary/25",
+      )}>
         {editing ? (
           <MemoEditor
             initialTitle={memo.title}
@@ -451,12 +407,10 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
           />
         ) : (
           <>
-            <div className="-mt-3 -mr-2 mb-0.5 flex items-start justify-between gap-1 sm:-mt-2">
-              <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-1.5">
+            <div className="-mt-1 -mr-1.5 flex items-start justify-between gap-1">
+              <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-1 sm:pointer-fine:min-h-7">
+                <time className="mr-1 text-xs font-medium text-muted tabular-nums">{formatMinutes(memo.minute)}</time>
                 <MemoBadges memo={memo} />
-                <time className="text-xs font-medium text-muted tabular-nums sm:hidden">
-                  {formatMinutes(memo.minute)}
-                </time>
               </div>
               <div className="flex shrink-0 items-center text-muted">
                 <button
@@ -502,14 +456,65 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
                 </button>
               </div>
             </div>
-            {memo.title && <h3 className="mb-2 text-lg font-semibold wrap-anywhere">{memo.title}</h3>}
-            {memo.content && <MemoMarkdown content={memo.content} mentions={memo.mentions} query={query}
-              className="text-[15px] leading-[1.8] sm:text-base sm:leading-[1.8]" />}
-            <MemoGallery images={memo.images} />
+            <MomentBody memo={memo} query={query} open={actions.target === memo.id || !!query}/>
           </>
         )}
       </div>
-    </motion.li>
+    </li>
+  );
+}
+
+function MomentBody({ memo, query, open }: { memo: MemoEntry; query: string; open: boolean }) {
+  const [expanded, setExpanded] = useState(open);
+  const [overflow, setOverflow] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
+  const preview = useRef<HTMLDivElement>(null);
+
+  // 按渲染后的高度判断，适配换行、Markdown 和不同屏宽。
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const measure = () => setOverflow(el.scrollHeight > 72);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const full = expanded || !!query;
+  const more = overflow || memo.images.length > 4;
+  function toggle() {
+    if (full && preview.current && preview.current.getBoundingClientRect().top < 48) {
+      preview.current.scrollIntoView({ block: "start" });
+    }
+    setExpanded(!full);
+  }
+  return (
+    <div ref={preview} className="scroll-mt-24">
+      <div
+        id={`moment-body-${memo.id}`}
+        className={cn(!full && "max-h-[72px] overflow-hidden", !full && more && "cursor-pointer")}
+        onFocusCapture={() => { if (!full && overflow) setExpanded(true); }}
+        onClick={e => {
+          if (full || !more || (e.target as Element).closest("a,button") || window.getSelection()?.toString()) return;
+          setExpanded(true);
+        }}
+      >
+        <div ref={body} className="flow-root">
+          {memo.title && <h3 className="text-[15px] leading-6 font-semibold wrap-anywhere">{memo.title}</h3>}
+          {memo.content && <MemoMarkdown content={memo.content} mentions={memo.mentions} query={query}
+            className={full ? "text-[15px] leading-[1.8]" : "moment-preview text-sm leading-6"}/>}
+        </div>
+      </div>
+      <MemoGallery images={memo.images} strip={!full}/>
+      {more && !query && (
+        <button type="button" aria-expanded={full} aria-controls={`moment-body-${memo.id}`} onClick={toggle}
+          className="mt-1 inline-flex min-h-7 items-center gap-1 text-xs font-medium text-primary hover:underline">
+          {full ? "收起" : overflow ? "展开全文" : "展开全部图片"}
+          <ChevronDown size={13} className={cn("transition-transform", full && "rotate-180")}/>
+        </button>
+      )}
+    </div>
   );
 }
 

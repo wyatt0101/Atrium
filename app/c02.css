@@ -192,9 +192,8 @@
   .moment-accent { background: var(--primary); color: var(--primary-foreground); }
   .moment-row, .moment-card { border-radius: 0; }
   .moment-card {
-    border-top: var(--paper-rule);
-    background: transparent;
-    padding-inline: 4px;
+    background: var(--surface-2);
+    border-radius: 8px;
   }
   .moment-card.ring-1:not(.ring-4) { --tw-ring-color: transparent; }
   .moment-card :is(h1,h2,h3,strong), .notes-workspace h3, .folder-title { font-family: var(--paper-type); }
@@ -202,6 +201,7 @@
     font-family: var(--paper-type);
     line-height: 1.95;
   }
+  .moment-preview :where(p,li) { line-height: 1.5rem; }
   .notes-tree .module-title { font-size: 26px; }
   .notes-heading h2 { font-size: 25px; }
   .notes-heading > span { background: transparent; padding: 0; }

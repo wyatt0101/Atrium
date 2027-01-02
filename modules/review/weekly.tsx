@@ -6,18 +6,19 @@ import { money } from "@/core/finance/model";
 import { formatMinutes, weekdays } from "../daily/date";
 import { imageURL } from "../daily/image-model";
 import { Feelings, Hours } from "./charts";
-import { duration } from "./period";
+import { duration, weekday } from "./period";
 import { Library, Panel, Section, caption, pair } from "./shared";
 import type { Review } from "./data";
 
-function Habits({daily,groups}: Pick<Review,"daily"|"groups">) {
+export function HabitGrid({daily,groups}: Pick<Review,"daily"|"groups">) {
+  const offset = weekday(daily[0].date);
+  const labels = weekdays.map((_,i) => weekdays[(offset+i)%7]);
   const habits = groups.filter(g => g.id !== null);
-  return <Panel title="本周坚持的事" meta={habits.length+" 项"}>
-    {habits.length ? <div className="grid grid-cols-[minmax(0,4fr)_repeat(7,minmax(0,1fr))_auto] items-center gap-x-1 gap-y-4 text-center text-xs">
-      <span/>{weekdays.map(d=><span key={d} className="text-muted">{d}</span>)}<span className="text-muted">次数</span>
+  return <div className="grid grid-cols-[minmax(0,4fr)_repeat(7,minmax(0,1fr))_auto] items-center gap-x-1 gap-y-4 text-center text-xs">
+      <span/>{labels.map(d=><span key={d} className="text-muted">{d}</span>)}<span className="text-muted">次数</span>
       {habits.map(g=><div key={g.id} className="contents">
         <span className="line-clamp-2 text-left wrap-anywhere" title={g.title}>{g.title}</span>
-        {weekdays.map((d,i)=>{
+        {labels.map((d,i)=>{
           const day = daily[i];
           const done = day?.done.includes(g.id!);
           const planned = day?.planned.includes(g.id!);
@@ -29,8 +30,7 @@ function Habits({daily,groups}: Pick<Review,"daily"|"groups">) {
         })}
         <b>{g.count}</b>
       </div>)}
-    </div> : <p className={caption}>本周还没有安排常用任务</p>}
-  </Panel>;
+    </div>;
 }
 
 export function Weekly({r}:{r:Review}) {
@@ -47,7 +47,10 @@ export function Weekly({r}:{r:Review}) {
       <Hours groups={r.groups} days={r.daily.map(({date,slots,minutes})=>({date,slots,minutes}))}/>
     </Panel>
     <div className={pair}>
-      <Habits daily={r.daily} groups={r.groups}/>
+      <Panel title="本周坚持的事" meta={r.groups.filter(g=>g.id !== null).length+" 项"}>
+        {r.groups.some(g=>g.id !== null) ? <HabitGrid daily={r.daily} groups={r.groups}/> :
+          <p className={caption}>本周还没有安排常用任务</p>}
+      </Panel>
       <div id="moods" className="scroll-mt-5">
         <Panel title="一周心情" meta={r.moodCount+" 条记录"}>
           <Feelings series={r.moods} days={r.daily.map(({date,moments})=>({date,moments}))}/>

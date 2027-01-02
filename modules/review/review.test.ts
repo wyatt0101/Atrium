@@ -60,7 +60,7 @@ test("个人回顾按账号隔离、分段计时、按日去重、作品归期�
     CREATE TABLE finance_transactions(user_id,date,kind,category_id,cny);
     INSERT INTO finance_transactions VALUES(1,'2026-12-03','expense',2,2400),(1,'2026-12-03','transfer',null,9999),(1,'2026-12-03','income',null,5000),(2,'2026-12-02','expense',null,300);
   `);
-  const {review} = await import("./data");
+  const {review, recentSevenDays, agendaMoods} = await import("./data");
   const range = periodOf("month",null,"2026-12-30");
   const r = review(1,range);
   assert.deepEqual([r.active,r.completed,r.planned,r.minutes,r.memos],[3,1,2,95,1]);
@@ -91,6 +91,24 @@ test("个人回顾按账号隔离、分段计时、按日去重、作品归期�
   assert.deepEqual(week.daily[1].done,[1]);
   assert.equal(week.flow[3].expense,2400);
   assert.equal(week.daily[1].moments.length,3);
+  const rolling = recentSevenDays(1,"2026-12-07");
+  assert.equal(rolling.daily.length, 7);
+  assert.deepEqual(rolling.daily[0].done, [1]);
+  assert.equal(rolling.minutes, 95);
+  assert.equal(rolling.moodCount, 3);
+  // 周一的七天统计还能看到上周二，本周心情不应继续显示它。
+  assert.deepEqual(agendaMoods(rolling).series, []);
+  const midweek = agendaMoods(recentSevenDays(1,"2026-12-03"));
+  assert.equal(midweek.days[0].date, "2026-11-30");
+  assert.equal(midweek.days[1].moments.length, 3);
+  assert.equal(midweek.days[6].date, "2026-12-06");
+  assert.deepEqual(midweek.series.find(m => m.key === "happy")?.points, [0,2,0,0,0,0,0]);
+  assert.equal(recentSevenDays(1,"2026-12-08").minutes, 0);
+  const across = recentSevenDays(1,"2027-01-02");
+  assert.equal(across.daily[0].date, "2026-12-27");
+  assert.equal(across.daily[6].date, "2027-01-02");
+  assert.deepEqual(across.daily[5].done, [1]);
+  assert.equal(recentSevenDays(2,"2027-01-02").groups.length, 0);
   const year = review(1,periodOf("year",null,"2026-12-31"));
   assert.equal(year.achievements.length,1);
   assert.equal(year.achievements[0].count,2);

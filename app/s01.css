@@ -186,7 +186,7 @@
 
   /* Moments */
   .moment-row, .moment-card { border-radius: var(--radius-3xl); }
-  .moment-card { padding-block: 15px; }
+
   .moment-card:where(:not(:hover,.ring-4,.ring-amber-400\/40)) { --tw-ring-color: var(--border); }
   .moment-accent { background: var(--primary); color: var(--primary-foreground); }
 
