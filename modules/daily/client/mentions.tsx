@@ -25,6 +25,11 @@ export function moveMentions(before: string, after: string, links: Mention[]) {
   });
 }
 
+export type InputCursor = {
+  selection: () => { start: number; end: number };
+  focus: (pos: number) => void;
+};
+
 export function useMentionInput(
   area: RefObject<HTMLTextAreaElement | HTMLInputElement | null>,
   content: string,
@@ -32,6 +37,7 @@ export function useMentionInput(
   change: (value: string, links: Mention[]) => void,
   busy: boolean,
   compact = false,
+  cursor?: RefObject<InputCursor | null>,
 ) {
   const [range, select] = useState<{ start: number; end: number } | null>(null);
   const [choices, setChoices] = useState<Choice[]>();
@@ -71,6 +77,7 @@ export function useMentionInput(
   }
   function focus(pos: number) {
     requestAnimationFrame(() => {
+      if (cursor?.current) return cursor.current.focus(pos);
       area.current?.focus({ preventScroll: true });
       area.current?.setSelectionRange(pos, pos);
     });
@@ -106,10 +113,11 @@ export function useMentionInput(
       aria-label="关联作品"
       title="关联作品"
       onClick={() => {
-        const start = area.current?.selectionStart ?? content.length;
+        const selection = cursor?.current?.selection();
+        const start = selection?.start ?? area.current?.selectionStart ?? content.length;
         const prefix =
           content.slice(0, start) + (/[A-Za-z0-9._%+-]$/.test(content.slice(0, start)) ? " @" : "@");
-        update(prefix + content.slice(area.current?.selectionEnd ?? start), prefix.length);
+        update(prefix + content.slice(selection?.end ?? area.current?.selectionEnd ?? start), prefix.length);
         focus(prefix.length);
       }}
       className="flex gap-1 items-center rounded-xl p-2 text-sm text-primary hover:bg-primary/10"

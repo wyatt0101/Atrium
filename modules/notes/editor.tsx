@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { formatMinutes } from "../daily/date";
 import { MemoMarkdown } from "../daily/client/memo-markdown";
-import { noteLength } from "./inline-images";
+import { editableNote, noteLength } from "./inline-images";
 import { ArrowLeft, FolderOpen, Pencil } from "lucide-react";
 import { MemoEditor } from "../daily/client/memo-editor";
 import { FolderPicker, notesApi } from "./controls";
@@ -74,7 +74,7 @@ function NoteForm({ note, folderPath, cancel, saved }: EditorProps & {
   cancel: () => void;
   saved: (note: NoteDetail, path: string) => void;
 }) {
-  const [content, setContent] = useState(note?.content ?? "");
+  const [content, setContent] = useState(() => editableNote(note?.content ?? "", note?.images.length ?? 0));
   const [mentions, setMentions] = useState(note?.mentions ?? []);
   const [folder, setFolder] = useState({ id: note?.folderId ?? null, path: folderPath });
   const [picking, setPicking] = useState(false);

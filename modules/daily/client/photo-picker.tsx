@@ -211,7 +211,6 @@ export function PhotoPreview({ photo, inline = false }: { photo: Photo; inline?:
 function Tile({
   photo,
   index,
-  insert,
   move,
   remove,
   busy,
@@ -219,7 +218,6 @@ function Tile({
 }: {
   photo: Photo;
   index: number;
-  insert?: () => void;
   move: (i: number, j: number) => void;
   remove: () => void;
   busy: boolean;
@@ -227,7 +225,7 @@ function Tile({
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: photo.key,
-    disabled: busy || !!insert,
+    disabled: busy,
   });
   const { setNodeRef: target, isOver } = useDroppable({ id: photo.key });
   const style = transform ? { transform: `translate3d(${transform.x}px,${transform.y}px,0)` } : undefined;
@@ -249,11 +247,7 @@ function Tile({
         )}
       >
         <PhotoPreview photo={photo} />
-        {insert ? <button type="button" disabled={busy} onClick={insert}
-          aria-label={`在光标处插入图${index + 1}`}
-          className="absolute inset-0 flex cursor-pointer items-end p-1 text-white hover:bg-black/10">
-          <span className="rounded-md bg-black/60 px-1.5 py-1 text-xs">图{index + 1} · 插入</span>
-        </button> : <button
+        <button
           {...attributes}
           {...listeners}
           type="button"
@@ -272,7 +266,7 @@ function Tile({
             <GripVertical size={12} />
             {index + 1}
           </span>
-        </button>}
+        </button>
         <button
           type="button"
           className="absolute top-0 right-0 grid size-8 cursor-pointer place-items-center text-white"
@@ -308,13 +302,11 @@ function Tile({
 
 export function PhotoTray({
   photos,
-  insert,
   change,
   busy,
   retry,
 }: {
   photos: Photo[];
-  insert?: (index: number) => void;
   change: (photos: Photo[]) => void;
   busy: boolean;
   retry: (photo: Photo) => void;
@@ -348,7 +340,6 @@ export function PhotoTray({
             key={p.key}
             photo={p}
             index={i}
-            insert={insert ? () => insert(i) : undefined}
             busy={busy}
             move={move}
             retry={() => retry(p)}

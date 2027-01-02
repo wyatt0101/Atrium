@@ -6,7 +6,8 @@ import { MemoMarkdown } from "./memo-markdown";
 import { CategoryPicker } from "./memo-categories";
 import type { MemoCategory, Mood } from "../memo-category";
 import type { Mention } from "@/core/data/mentions";
-import { useMentionInput } from "./mentions";
+import { NoteBody } from "../../notes/body-editor";
+import { useMentionInput, type InputCursor } from "./mentions";
 import { btn } from "../../notes/controls";
 import { Heading, CornerDownLeft } from "lucide-react";
 import { useState, useRef, useEffect, useLayoutEffect } from "react";
@@ -92,7 +93,8 @@ export function MemoEditor({
     return () => observer.disconnect();
   }, [content, rows, preview]);
 
-  const mention = useMentionInput(area, content, mentions, onContentChange, busy);
+  const cursorRef = useRef<InputCursor>(null);
+  const mention = useMentionInput(area, content, mentions, onContentChange, busy, false, cursorRef);
   const [photos, setPhotos] = useState<Photo[]>(() => [
     ...images.map((saved) => ({ key: saved.id, saved })),
     ...files.map(localPhoto),
@@ -106,24 +108,18 @@ export function MemoEditor({
   const links = offset ? mentions.map((m) => ({ ...m, start: m.start - offset })) : mentions;
   const canSubmit = (!isNote || (!!noteFolder && !!title.trim())) && (trimmed.length > 0 || photos.length > 0) && !busy;
   function place(indices: number[]) {
-    const el = area.current;
-    const { text, cursor } = insertImages(content, el?.selectionEnd ?? content.length, indices);
+    const pos = cursorRef.current?.selection().end ?? content.length;
+    const { text, cursor } = insertImages(content, pos, indices);
     mention.update(text, cursor);
     mention.close();
     setPreview(false);
-    requestAnimationFrame(() => {
-      el?.focus({ preventScroll: true });
-      el?.setSelectionRange(cursor, cursor);
-    });
+    requestAnimationFrame(() => cursorRef.current?.focus(cursor));
   }
-  function changePhotos(next: Photo[]) {
-    if (isNote && next.length < photos.length) {
-      const index = photos.findIndex(photo => !next.includes(photo));
-      const { text, links } = removeImage(content, mentions, index);
-      onContentChange(text, links);
-      mention.close();
-    }
-    setPhotos(next);
+  function remove(index: number) {
+    const { text, links } = removeImage(content, mentions, index);
+    onContentChange(text, links);
+    setPhotos(photos.filter((_, i) => i !== index));
+    mention.close();
   }
   function add(selected: File[]) {
     if (busy || !selected.length) return;
@@ -263,7 +259,10 @@ export function MemoEditor({
             <p className="text-sm text-muted">{photos.length ? "图片将在正文下方显示" : "写点内容后即可预览"}</p>}
         </div>
       )}
-      <textarea
+      {isNote ? <div hidden={preview}>
+        <NoteBody content={content} photos={photos} busy={busy} rows={rows} placeholder={placeholder}
+          cursor={cursorRef} update={mention.update} close={mention.close} remove={remove} retry={photo => void submit(photo)}/>
+      </div> : <textarea
         hidden={preview}
         ref={area}
         disabled={busy}
@@ -275,16 +274,16 @@ export function MemoEditor({
         placeholder={placeholder}
         style={{ minHeight: `${rows}lh` }}
         className="field-sizing-content w-full min-w-0 resize-none overflow-y-hidden bg-transparent text-base sm:text-sm leading-relaxed outline-none placeholder:text-muted/60"
-      />
+      />}
       {!preview && mention.panel}
-      {photos.length > 0 && (!isNote || !preview || busy || photos.some(p => p.error)) && (
+      {!isNote && photos.length > 0 && (
         <>
-          <PhotoTray photos={photos} change={changePhotos} insert={isNote ? i => place([i]) : undefined} busy={busy} retry={(photo) => void submit(photo)} />
+          <PhotoTray photos={photos} change={setPhotos} busy={busy} retry={(photo) => void submit(photo)} />
           <div className="flex justify-between text-xs text-muted">
             <span>
               原图 · {photos.length}/{MAX_IMAGES}
             </span>
-            <span>{isNote ? "点击缩略图插入正文" : "长按拖动排序"}</span>
+            <span>长按拖动排序</span>
           </div>
         </>
       )}
@@ -300,7 +299,8 @@ export function MemoEditor({
             {p.file?.name} · {p.error}
           </p>
         ))}
-      <div className="flex flex-wrap items-center justify-between gap-1">
+      <div className={cn("flex flex-wrap items-center justify-between gap-1",
+        isNote && "sticky bottom-(--safe-bottom) z-10 -mx-1 rounded-xl bg-surface/95 px-1 py-1 backdrop-blur")}>
         <PickPhotos add={add} disabled={busy || photos.length >= MAX_IMAGES} />
         {!preview && mention.button}
         <span className="hidden text-[11px] text-muted/80 lg:pointer-fine:inline">
